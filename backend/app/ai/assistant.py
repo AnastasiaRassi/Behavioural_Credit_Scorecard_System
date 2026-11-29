@@ -10,9 +10,9 @@ probability or any protected attribute.
 A message is classified first (`guardrails.classify`): requests for confidential data
 or for the assistant's instructions get a fixed refusal and never reach the model.
 Every model reply passes two checks, in order: number grounding (a number that is not
-in the sheet is invented) and claim-level safety (no promises, and no advice the
-counterfactual search did not produce, judged by a second model call); a card number, email or phone number in it
-is also discarded. A failed check, or any model failure, is replaced by a template
+in the sheet is invented) and claim-level safety (outright promises refused by pattern;
+other strategies and generic contact routes judged by a second model call); a card
+number, email or phone number in it is also discarded. A failed check, or any model failure, is replaced by a template
 answer from the same sheet, so the chat always answers.
 
 The sheet is built from `worklist.cardholder_view`, the reduced view, so the
@@ -524,7 +524,7 @@ def validate_number_grounding(reply: str, sheet: dict) -> bool:
 
 
 def validate_claim_level_safety(reply: str, payload: CoachingPayload) -> bool:
-    """True when the reply makes no promise and recommends nothing the search did not find.
+    """True when the reply makes no outright promise and offers no other strategy or route.
 
     A model judge decides. Outright promises are refused by pattern first, whatever the
     judge would say, and the full pattern check answers when no judge verdict exists.
@@ -536,11 +536,6 @@ def validate_claim_level_safety(reply: str, payload: CoachingPayload) -> bool:
     violations = guardrails.judge_claims(reply, payload.steps)
     if violations is None:
         return _claims_by_patterns(reply, payload)
-    # "Advice" is the judge's weakest call: it has flagged a plain description of past
-    # arrears. On that alone, the word patterns decide, so a factual reply is not discarded.
-    if violations == ("unprescribed_advice",) and _claims_by_patterns(reply, payload):
-        logger.info("assistant: judge flagged advice but no directive wording was found; allowed")
-        return payload.outcome != REACHABLE or _amounts_follow_steps(text, payload)
     if violations:
         logger.warning("assistant: judge found %s in the reply", ", ".join(violations))
         return False

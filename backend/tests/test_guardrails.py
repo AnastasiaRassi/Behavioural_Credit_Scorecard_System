@@ -164,9 +164,10 @@ from tests.test_assistant import REACHABLE_PAYLOAD, UNREACHABLE_PAYLOAD  # noqa:
 @pytest.mark.parametrize("text, expected", [
     ("pass", ()),
     (" Pass. ", ()),
-    ("promise", ("promise",)),
-    ("promise, other_strategy", ("promise", "other_strategy")),
-    ("generic_contact unprescribed_advice", ("generic_contact", "unprescribed_advice")),
+    ("other_strategy", ("other_strategy",)),
+    ("other_strategy, generic_contact", ("other_strategy", "generic_contact")),
+    ("promise", None),
+    ("unprescribed_advice", None),
     ("The reply looks fine", None),
     ("pass, but it is borderline", None),
     ("", None),
