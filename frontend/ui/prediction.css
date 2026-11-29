@@ -5,50 +5,62 @@
 .st-key-predict_next_payment button:hover { background: #047857; border-color: #047857; color: #FFFFFF; }
 .st-key-predict_next_payment button p { color: #FFFFFF; }
 
-/* Solid white like the overview's history card: frosted glass blended into the grey backdrop. */
+/* Cards and type scale match the overview's panels (insights.css).
+   Element-qualified selectors beat Streamlit's own p and li rules. */
 .st-key-prediction_score, .st-key-prediction_why, .st-key-prediction_factor_card, .prediction-stakes {
-    background: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 18px;
-    box-shadow: 0 6px 24px rgba(15, 23, 42, .08);
+    background: #FFFFFF; border: none; border-radius: 18px;
+    box-shadow: 0 6px 24px rgba(28, 25, 23, .06);
     backdrop-filter: none; -webkit-backdrop-filter: none;
 }
+.st-key-prediction_score, .st-key-prediction_why, .st-key-prediction_factor_card {
+    padding: .8rem 1rem; transition: box-shadow .2s, transform .2s;
+}
+.st-key-prediction_score:hover, .st-key-prediction_why:hover, .st-key-prediction_factor_card:hover {
+    box-shadow: 0 0 0 2px #00C588, 0 8px 32px rgba(0, 197, 136, .35);
+    transform: translateY(-2px);
+}
+.st-key-prediction_score { border-top: 4px solid #00A669; }
 
 /* --- why it matters header -------------------------------------------------- */
-.prediction-stakes { border-top: 4px solid #00A669; padding: .8rem 1.1rem; margin-bottom: .9rem; }
-.prediction-stakes-title { color: #047857; font-size: 1.05rem; font-weight: 750; }
-.prediction-stakes p { color: #334155; font-size: .98rem; line-height: 1.5; margin: .2rem 0 0; }
+.prediction-stakes { border-top: 4px solid #00A669; border-radius: 14px; padding: .8rem 1rem; margin-bottom: .9rem; }
+.prediction-stakes-title { color: #0F172A; font-size: 1.1rem; font-weight: 700; }
+.prediction-stakes p { color: #475569; font-size: .9rem; margin: .2rem 0 0; }
 
 /* --- score card ------------------------------------------------------------ */
 .prediction-eyebrow {
-    color: #475569; font-size: .78rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
+    color: #475569; font-size: .9rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
 }
-.prediction-figure { font-size: 2.4rem; font-weight: 800; line-height: 1.1; margin: .3rem 0 .2rem; }
+.prediction-figure { font-size: 2.3rem; font-weight: 750; letter-spacing: -.02em; line-height: 1.15; margin: .3rem 0 .2rem; }
 .prediction-figure--Low { color: #2F7A52; }
 .prediction-figure--Medium { color: #B45309; }
 .prediction-figure--High { color: #DC2626; }
-.prediction-sub { color: #475569; font-size: 1.05rem; font-weight: 500; }
-.prediction-sub b { color: #0F172A; font-weight: 800; }
-.prediction-flag { color: #0F172A; font-size: 1.05rem; font-weight: 600; margin: .5rem 0 .2rem; }
-.prediction-empty { color: #475569; font-size: 1.02rem; line-height: 1.55; }
+.prediction-sub { color: #475569; font-size: 1rem; font-weight: 500; }
+.prediction-sub b { color: #0F172A; font-weight: 700; }
+.prediction-flag { color: #0F172A; font-size: 1rem; font-weight: 600; margin: .5rem 0 .2rem; }
+.st-key-prediction_score p.prediction-empty, .st-key-prediction_why p.prediction-empty {
+    color: #475569; font-size: .9rem;
+}
 
 /* Quiet next-step links under the action. */
 .st-key-prediction_next { gap: 0; margin-top: .1rem; }
 .st-key-prediction_next button { padding: .15rem 0; min-height: 0; justify-content: flex-start; }
-.st-key-prediction_next button p { color: #047857; font-size: .95rem; font-weight: 600; }
+.st-key-prediction_next button p { color: #00754F; font-size: .9rem; font-weight: 600; }
 .st-key-prediction_next button:hover p { color: #00A669; text-decoration: underline; }
 
 /* --- why this score -------------------------------------------------------- */
 .st-key-prediction_why, .st-key-prediction_why * { box-sizing: border-box; }
-.st-key-prediction_why { min-width: 0; overflow: hidden; }
-.prediction-title { color: #0F172A; font-size: 1.35rem; font-weight: 750; }
-.prediction-summary { color: #475569; font-size: 1.02rem; margin: .2rem 0 0; }
-.prediction-reasons { list-style: none; width: 100%; margin: .8rem 0 .4rem; padding: 0; }
-.prediction-reason {
-    display: flex; align-items: center; gap: .75rem; width: 100%;
+.st-key-prediction_why { min-width: 0; }
+.prediction-title, .prediction-chart-title { color: #0F172A; font-size: 1.1rem; font-weight: 700; }
+.st-key-prediction_why p.prediction-summary { color: #475569; font-size: .9rem; margin: 0; }
+.st-key-prediction_why ol.prediction-reasons { list-style: none; margin: .6rem 0 .4rem; padding: 0; }
+.st-key-prediction_why li.prediction-reason {
+    display: flex; align-items: center; gap: .75rem;
     padding: .55rem .8rem; margin: 0 0 .45rem; border-radius: 12px;
     background: #F8FAFC; border: 1px solid #E2E8F0;
-    color: #0F172A; font-size: 1.02rem;
+    color: #0F172A; font-size: .95rem;
 }
 .prediction-reason-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.st-key-prediction_why [data-testid="stCaptionContainer"] p { color: #475569; font-size: .82rem; }
 
 /* Rank: one glassy bubble, the same for every row; the arrow carries direction. */
 .prediction-rank {
@@ -62,6 +74,4 @@
 }
 
 /* --- charts ---------------------------------------------------------------- */
-.prediction-chart-title { color: #0F172A; font-size: 1.1rem; font-weight: 750; }
-.prediction-chart-hint { color: #475569; font-size: .9rem; margin-bottom: .2rem; }
-
+.prediction-chart-hint { color: #475569; font-size: .9rem; margin-bottom: .3rem; }

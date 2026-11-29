@@ -528,6 +528,8 @@ def _customer_page(customer_id: str, officer_email: str, token: str) -> None:
         detail["account_number"], segment.get("name"),
     )
     with customer_mode.panel():
+        # The cardholder overview's metric tiles and type, on both modes.
+        stylesheet("dashboard.css")
         if customer_mode.current() == customer_mode.RISK:
             prediction.officer_page(detail, officer_email)
         else:

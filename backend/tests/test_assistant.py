@@ -482,3 +482,12 @@ def test_a_template_answer_is_not_kept(row, monkeypatch):
     assert assistant.answer(row, _ask("Why is my rating what it is?")).source == "template"
     monkeypatch.setattr(llm_client, "chat", working)
     assert assistant.answer(row, _ask("Why is my rating what it is?")).source == "model"
+
+
+def test_the_cache_switched_off_asks_the_model_every_time(row, monkeypatch):
+    calls = _counting_llm(row, monkeypatch)
+    monkeypatch.setattr(assistant, "chat_reply_cache", lambda: False)
+    for messages in ([], [], _ask("Why is my rating what it is?"), _ask("Why is my rating what it is?")):
+        assistant.answer(row, messages)
+
+    assert len(calls) == 4

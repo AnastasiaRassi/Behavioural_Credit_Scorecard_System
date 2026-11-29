@@ -109,3 +109,5 @@ def no_network_llm(monkeypatch):
     )
     # A reply cached by one test would hide the LLM from the next.
     assistant._memo.clear()
+    # Nor may a developer's CHAT_REPLY_CACHE=0 decide what the tests see.
+    monkeypatch.setattr(assistant, "chat_reply_cache", lambda: True)

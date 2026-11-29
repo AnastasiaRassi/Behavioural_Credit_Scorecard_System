@@ -15,7 +15,7 @@ import streamlit as st
 import api
 import theme
 from theme import BAND_ICONS
-from ui import customer_mode, loana, nav
+from ui import customer_mode, insights, loana, nav
 from ui.components import flatten, reason_line, show, stylesheet
 
 # No model is certain, so the extremes are shown as bounds.
@@ -253,7 +253,7 @@ def _factor_chart(reasons: list[dict]) -> None:
                 fixedrange=True, zeroline=True, zerolinecolor=theme.MUTED,
                 gridcolor=theme.GRID, showticklabels=False,
             ),
-            yaxis=dict(fixedrange=True, automargin=True),
+            yaxis=dict(fixedrange=True, automargin=True, tickfont=dict(color=insights.TICK, size=12)),
         )
         st.plotly_chart(
             figure, width="stretch", theme=None, key="prediction_factor_chart",

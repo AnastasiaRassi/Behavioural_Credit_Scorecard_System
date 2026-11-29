@@ -16,7 +16,8 @@ number, email or phone number in it is also discarded. A failed check, or any mo
 answer from the same sheet, so the chat always answers.
 
 A repeated question gets the same model answer while the account's facts, the scoring
-model and the prompt are unchanged. Follow-ups are always generated afresh.
+model and the prompt are unchanged. Follow-ups are always generated afresh, and
+CHAT_REPLY_CACHE=0 generates everything afresh.
 
 The sheet is built from `worklist.cardholder_view`, the reduced view, so the
 probability cannot reach it: the cardholder is told a band, never a number.
@@ -32,6 +33,7 @@ from typing import Callable, Mapping, Sequence
 
 from app.ai import guardrails, llm_client
 from app.ai.exceptions import GuardrailBlocked
+from app.core.config import chat_reply_cache
 from app.core.exceptions import failure_line
 from app.core.money import money
 from app.ai.coaching import (
@@ -269,8 +271,9 @@ _memo: OrderedDict[tuple, _Outcome] = OrderedDict()
 # A question matching this leans on earlier turns, so its words alone cannot key an
 # answer. A false match only costs a model call.
 FOLLOW_UP = re.compile(
-    r"^(?:and|but|so|also|then|ok|okay|yes|no)\b|\b(?:it|that|those|these|them|more|else|again|"
-    r"instead|what about|how about)\b|\bthis\b(?! (?:month|account|card|rating))",
+    r"^(?:and|but|so|also|then|ok|okay|yes|no)\b|\b(?:that|those|these|them|more|else|again|"
+    r"instead|what about|how about)\b|\bthis\b(?! (?:month|account|card|rating))|"
+    r"^(?!.*\bmy\b).*\bit\b",
     re.IGNORECASE,
 )
 
@@ -354,7 +357,7 @@ def _memo_key(row: dict, payload: CoachingPayload, sheet: dict, question: str) -
 
 def _recall(key: tuple | None) -> _Outcome | None:
     """The kept outcome with no latency or tokens: nothing was asked of the model."""
-    if key not in _memo:
+    if not chat_reply_cache() or key not in _memo:
         return None
     _memo.move_to_end(key)
     kept = _memo[key]

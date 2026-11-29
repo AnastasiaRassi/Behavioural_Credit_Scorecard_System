@@ -72,3 +72,10 @@ def openai_api_key() -> str | None:
 def openai_model() -> str:
     load_dotenv(project_root() / ".env")
     return os.environ.get("OPENAI_MODEL", DEFAULT_OPENAI_MODEL)
+
+
+@lru_cache(maxsize=1)
+def chat_reply_cache() -> bool:
+    """Whether a repeated chat question reuses its answer. CHAT_REPLY_CACHE=0 turns it off."""
+    load_dotenv(project_root() / ".env")
+    return os.environ.get("CHAT_REPLY_CACHE", "1").strip() != "0"
