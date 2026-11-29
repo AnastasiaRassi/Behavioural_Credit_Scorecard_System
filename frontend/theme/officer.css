@@ -1,0 +1,151 @@
+/* Officer screens: inbox alert, case cards, landing and worklist (views/officer.py). */
+/* Officer inbox alert (views/officer.py): customers waiting for a reply. */
+div.inbox-alert {
+    display: flex; align-items: center; gap: 0.8rem;
+    padding: 0.75rem 1rem; margin-bottom: 0.6rem;
+    border-radius: 12px; border: 1px solid #FECACA; border-left: 4px solid var(--ct-high);
+    background: #FEF2F2; color: #991B1B; line-height: 1.45;
+}
+div.inbox-alert--clear { background: #F5F5F4; color: var(--ct-muted); border-color: var(--ct-grid); border-left-color: var(--ct-grid); }
+.inbox-badge {
+    flex: none; min-width: 1.9rem; height: 1.9rem; padding: 0 0.45rem;
+    display: inline-flex; align-items: center; justify-content: center;
+    border-radius: 999px; background: var(--ct-high); color: #FFFFFF;
+    font-weight: 800; font-size: 0.95rem;
+    box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.15);
+}
+
+/* Only the review-request cards lift: they are the ones with a Review button. */
+[data-testid="stVerticalBlockBorderWrapper"]:has(.officer-card-head--lift):hover {
+    transform: translateY(-2px);
+    border-color: #D6D0CA;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.04), 0 10px 24px rgba(0, 0, 0, 0.08);
+}
+/* Officer cards (ui/components.py). Red, amber and green appear only on the band
+   badge and the reason arrows, where they mean risk. */
+.officer-card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 0.75rem;
+}
+.officer-card-title {
+    font-size: 1.05rem;
+    font-weight: 700;
+    letter-spacing: -0.015em;
+    line-height: 1.3;
+}
+.officer-card-meta { font-size: 0.85rem; font-weight: 500; color: var(--ct-muted); margin-top: 0.15rem; }
+.officer-badge {
+    flex: none;
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 0.15rem 0.6rem;
+    border-radius: 999px;
+    border: 1px solid var(--ct-muted);
+    white-space: nowrap;
+}
+.officer-badge--Low { border-color: var(--ct-low); }
+.officer-badge--Medium { border-color: var(--ct-medium); }
+.officer-badge--High { border-color: var(--ct-high); }
+.officer-quote {
+    margin: 0.25rem 0 0;
+    padding-left: 0.8rem;
+    border-left: 3px solid var(--ct-grid);
+    line-height: 1.5;
+}
+/* Officer landing: Loana's one-row greeting on her emerald card. */
+.st-key-officer_briefing {
+    background: linear-gradient(135deg, var(--ct-loana) 0%, #19D3A2 55%, #4FD8C9 100%);
+    border-radius: 18px;
+    padding: 0.6rem 1.2rem;
+    box-shadow: 0 10px 28px rgba(7, 59, 45, 0.22);
+}
+.st-key-officer_briefing .loana-head img { width: 44px; height: 44px; }
+.st-key-officer_briefing .loana-head { padding: 0; }
+.st-key-officer_briefing [data-testid="stMarkdownContainer"] { margin-bottom: 0; }
+.st-key-officer_briefing p { margin: 0; line-height: 1.45; }
+
+/* Count tiles: large wording, small count, white with a green glow on hover. */
+.st-key-officer_tiles button {
+    height: 100%;
+    min-height: 5.4rem;
+    background: #FFFFFF;
+    border: 1px solid var(--ct-grid);
+    border-radius: 14px;
+    transition: box-shadow 0.15s ease, border-color 0.15s ease;
+}
+.st-key-officer_tiles button p { font-size: 1.15rem; font-weight: 700; color: #0F172A; }
+.st-key-officer_tiles button p span { font-size: 0.85rem !important; font-weight: 600; color: var(--ct-muted); }
+.st-key-officer_tiles button:hover:enabled,
+.st-key-officer_tiles button:focus-visible,
+.st-key-officer_tiles button:active:enabled {
+    background: #FFFFFF;
+    color: #0F172A;
+    border-color: var(--ct-paid);
+    box-shadow: 0 0 12px rgba(0, 230, 153, 0.45);
+}
+.st-key-officer_tiles button[kind="primary"] { background: #FFFFFF; border: 2px solid var(--ct-paid); }
+
+/* One command bar for search and Loana: the biggest input on the page. */
+.st-key-officer_command_bar { margin-top: 0.6rem; }
+.st-key-officer_command_bar [data-testid="stChatInput"] {
+    background: #FFFFFF;
+    border: 1px solid var(--ct-grid);
+    border-radius: 16px;
+    box-shadow: 0 6px 24px rgba(15, 23, 42, 0.08);
+    transition: box-shadow 0.15s ease, border-color 0.15s ease;
+}
+.st-key-officer_command_bar [data-testid="stChatInput"]:focus-within {
+    border-color: var(--ct-loana);
+    box-shadow: 0 0 0 4px rgba(0, 197, 136, 0.18), 0 6px 24px rgba(15, 23, 42, 0.08);
+}
+.st-key-officer_command_bar textarea { font-size: 1.05rem; }
+.st-key-officer_matches { gap: 0.5rem; }
+
+/* The worklist as a card of rows, styled like the statement table
+   (ui/transactions.css). */
+.st-key-officer_worklist {
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 14px;
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+    overflow: hidden;
+    gap: 0;
+}
+.st-key-officer_worklist [data-testid="stHorizontalBlock"] { gap: 0.75rem; }
+/* Streamlit's -1rem markdown margin would drop the text below its checkbox. */
+.st-key-officer_worklist [data-testid="stMarkdownContainer"] { margin-bottom: 0; }
+.st-key-officer_worklist [data-testid="stCheckbox"] { min-height: 0; }
+.st-key-officer_worklist [data-testid="stCheckbox"] label { margin: 0; }
+.st-key-officer_worklist p {
+    font-size: 1rem;
+    color: #0F172A;
+    font-variant-numeric: tabular-nums;
+    margin: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.worklist-page { text-align: center; font-weight: 600; color: var(--ct-muted); }
+.st-key-worklist_head { padding: 0.7rem 1rem; background: #F8FAFC; }
+.worklist-heading {
+    font-size: 0.78rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #475569;
+    white-space: nowrap;
+}
+[class*="st-key-worklist_row_"] {
+    border-top: 1px solid #E2E8F0;
+    padding: 0.55rem 1rem;
+    transition: background 0.2s ease;
+}
+[class*="st-key-worklist_row_"]:hover { background: rgba(16, 185, 129, 0.08); }
+[class*="st-key-worklist_row_"] [data-testid="stColumn"]:last-child {
+    display: flex;
+    justify-content: flex-end;
+}
+[class*="st-key-officer_open_"] button p { color: #008F63; font-weight: 600; white-space: nowrap; }
+[class*="st-key-officer_open_"] button:hover p { color: var(--ct-loana-ink); }

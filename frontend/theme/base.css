@@ -1,0 +1,12 @@
+/* Every screen: the font, the page canvas and body text colours. */
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap");
+/* Inter everywhere: banner, Loana and the rest of the app. Icon fonts are kept. */
+html, body, [data-testid="stApp"], .ct-banner,
+[data-testid="stApp"] :is(p, span, div, label, button, input, textarea, h1, h2, h3, h4, li, td, th):not([data-testid="stIconMaterial"]):not(.material-symbols-rounded) {
+    font-family: "Inter", -apple-system, "Segoe UI", sans-serif;
+}
+/* Warm ecru page; the header is transparent so it shows through. */
+[data-testid="stApp"] { background: #FBF9F6; color: var(--ct-text); }
+[data-testid="stApp"] :is(h1, h2, h3, h4, p, li, label) { color: var(--ct-text); }
+[data-testid="stCaptionContainer"] p { color: var(--ct-caption); }
+[data-testid="stHeader"] { background: transparent; }

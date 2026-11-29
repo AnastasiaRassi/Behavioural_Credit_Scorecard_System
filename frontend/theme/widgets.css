@@ -1,0 +1,120 @@
+/* Every screen: layout, type scale, Streamlit's widgets and the risk arrows. */
+/* Shorter run-in at the top. The page uses the full width: the cardholder screen is
+   two columns, and a 1180px cap left the copilot column too narrow to read. The
+   sign-in page sets its own width (ui/auth.css). */
+[data-testid="stMainBlockContainer"] {
+    padding-top: 3rem;
+    padding-bottom: 2rem;
+    padding-left: clamp(1.5rem, 4vw, 4rem);
+    padding-right: clamp(1.5rem, 4vw, 4rem);
+    max-width: none;
+}
+
+/* The page title competes with the metrics underneath it at Streamlit's default
+   size, and this screen is about the numbers. */
+h1 { font-size: 2.1rem !important; }
+h2 { font-size: 1.5rem !important; }
+h3 { font-size: 1.25rem !important; }
+/* One type scale for every screen: bold tight headings, medium muted subtext,
+   semibold labels. Streamlit's own heading and caption styles are weaker. */
+[data-testid="stApp"] {
+    line-height: 1.55;
+    letter-spacing: -0.003em;
+    -webkit-font-smoothing: antialiased;
+}
+[data-testid="stApp"] :is(h1, h2, h3, h4) {
+    font-weight: 700;
+    line-height: 1.25;
+    letter-spacing: -0.02em;
+    color: var(--ct-text);
+}
+[data-testid="stHeading"] { margin-bottom: 0.15rem; }
+[data-testid="stCaptionContainer"] { opacity: 1; }
+[data-testid="stCaptionContainer"] p {
+    font-size: 0.9rem;
+    font-weight: 500;
+    line-height: 1.5;
+}
+[data-testid="stWidgetLabel"] p {
+    font-size: 0.85rem;
+    font-weight: 600;
+    letter-spacing: 0;
+    color: var(--ct-text);
+}
+[data-testid="stMarkdownContainer"] strong { font-weight: 600; }
+
+/* Metric tiles: the number is the content, the label is the furniture. */
+[data-testid="stMetricValue"] {
+    font-size: 2.3rem;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+}
+/* A long value shrinks, then wraps; Streamlit would cut it off with an ellipsis. */
+[data-testid="stMetricValue"] { font-size: clamp(1.35rem, 1.7vw, 2.3rem); }
+[data-testid="stMetricValue"], [data-testid="stMetricValue"] * {
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+}
+[data-testid="stMetricLabel"] p {
+    font-size: 0.78rem !important;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ct-muted);
+}
+
+/* The 💭 triggers are an aid, not an action. As default secondary buttons there
+   was a row of grey pills under every metric, louder than the numbers. */
+[data-testid="stPopoverButton"] {
+    background: transparent !important;
+    border: 1px solid var(--ct-grid) !important;
+    color: var(--ct-muted) !important;
+    padding: 0.1rem 0.5rem !important;
+    min-height: 0 !important;
+    border-radius: 999px !important;
+}
+[data-testid="stPopoverButton"]:hover {
+    border-color: var(--ct-accent) !important;
+    color: var(--ct-text) !important;
+}
+
+/* Tabs read as navigation rather than as links in a paragraph. */
+[data-testid="stTabs"] [data-baseweb="tab-list"] { gap: 0.35rem; }
+[data-testid="stTab"] {
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    padding-left: 0.85rem;
+    padding-right: 0.85rem;
+}
+
+/* Bordered containers become cards rather than boxes drawn on the background. */
+[data-testid="stVerticalBlockBorderWrapper"],
+[data-testid="stMetric"],
+[data-testid="stDataFrame"],
+[data-testid="stTable"] {
+    background: var(--ct-surface);
+    border: 1px solid var(--ct-grid);
+    border-radius: 12px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 12px rgba(0, 0, 0, 0.04);
+}
+[data-testid="stMetric"] { padding: 0.9rem 1.1rem; }
+[data-testid="stVerticalBlockBorderWrapper"] {
+    padding: 0.35rem 0.5rem;
+    transition: box-shadow 0.2s ease, transform 0.2s ease, border-color 0.2s ease;
+}
+.officer-arrow--up { color: var(--ct-high); }
+.officer-arrow--down { color: var(--ct-low); }
+
+[data-testid="stCaptionContainer"] p { color: var(--ct-caption); line-height: 1.5; }
+hr { border-color: var(--ct-grid) !important; opacity: 1; }
+[data-testid="stDataFrame"] { border-radius: 8px; overflow: hidden; }
+
+/* Landing hero: room between the sections, and the illustration as a soft card. */
+[data-testid="stHorizontalBlock"]:has([data-testid="stImage"]) { gap: 3.5rem; }
+[data-testid="stImage"] img {
+    border-radius: 16px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 12px rgba(0, 0, 0, 0.04);
+}
+[data-testid="stMainBlockContainer"] hr { margin: 1.75rem 0; }

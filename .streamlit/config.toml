@@ -1,5 +1,5 @@
 # Interface theme, for Streamlit's own widgets. Risk colour is still defined
-# once in frontend/theme.py.
+# once in frontend/theme/palette.py.
 #
 # Light, with the sign-in photograph's palette: the accent is its glass blue.
 # Red, amber and green mean risk band and audit outcome on this dashboard, so

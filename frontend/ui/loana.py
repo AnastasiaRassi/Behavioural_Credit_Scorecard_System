@@ -3,7 +3,7 @@
 Closed, it is a round avatar bubble in the bottom-right corner and the page uses the
 full width. Open, it is a fixed chat card over the same corner. Both roles go through
 `dock()`, so the assistant looks the same to a loan officer and to a customer. The
-look is in theme.py, keyed on the `*_KEY` constants.
+look is in theme/loana.css, keyed on the `*_KEY` constants.
 """
 import base64
 import json
@@ -18,7 +18,7 @@ import streamlit.components.v1 as components
 AVATAR = Path(__file__).resolve().parent.parent / "assets" / "loana.png"
 RESIZE_SCRIPT = Path(__file__).with_name("loana_resize.js")
 
-# Streamlit turns a container key into the class `st-key-<key>`; theme.py styles it.
+# Streamlit turns a container key into the class `st-key-<key>`; theme/loana.css styles it.
 PANEL_KEY = "loana_panel"
 CHAT_KEY = "loana_chat"
 LAUNCH_KEY = "loana_launch"
@@ -28,7 +28,7 @@ OPEN_STATE = "loana_open"
 # A question another page asked on the user's behalf, sent on the chat's next draw.
 PENDING_STATE = "loana_pending"
 
-# Only the fallback: theme.py makes the chat fill whatever the card has left.
+# Only the fallback: theme/loana.css makes the chat fill whatever the card has left.
 CHAT_HEIGHT = 520
 
 

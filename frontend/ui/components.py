@@ -20,7 +20,7 @@ def flatten(markup: str) -> str:
 
 
 # --- officer screen -------------------------------------------------------
-# Styles are in theme.py, where the band colours live.
+# Styles are in theme/officer.css.
 
 
 def show(markup: str) -> None:
@@ -57,7 +57,7 @@ def card_head(
 ) -> str:
     """A card's heading: who it is about, a line of detail, and the model's band.
 
-    `lift` marks a card that hover-raises (theme.py), for the ones with an action.
+    `lift` marks a card that hover-raises (theme/officer.css), for the ones with an action.
     """
     modifier = " officer-card-head--lift" if lift else ""
     return flatten(f"""

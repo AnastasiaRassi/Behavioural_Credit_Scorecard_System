@@ -1,0 +1,48 @@
+/* Cardholder dashboard: status banner and history card (views/cardholder.py). */
+/* Cardholder status banner (views/cardholder.py): the tone follows the risk. */
+div.account-alert {
+    padding: 0.9rem 1.1rem;
+    border-radius: 12px;
+    border: 1px solid;
+    border-left: 4px solid;
+    line-height: 1.5;
+    margin-bottom: 1.25rem;
+}
+.account-alert-title { font-weight: 700; }
+div.account-alert p { margin: 0.3rem 0 0; color: inherit; }
+div.account-alert--high { background: #FEF2F2; color: #991B1B; border-color: #FECACA; border-left-color: #DC2626; }
+div.account-alert--medium { background: #FFFBEB; color: #92400E; border-color: #FDE68A; border-left-color: #D97706; }
+div.account-alert--good { background: #ECFDF5; color: #065F46; border-color: #A7F3D0; border-left-color: #059669; }
+
+/* Cardholder timeline card (views/cardholder.py). */
+.st-key-history_card {
+    background: #FFFFFF;
+    border-radius: 18px;
+    box-shadow: 0 6px 24px rgba(28, 25, 23, 0.06);
+    padding: 0.6rem 0.9rem;
+}
+.history-head { display: flex; align-items: center; gap: 0.9rem; }
+.history-icon {
+    flex: none;
+    width: 2.6rem;
+    height: 2.6rem;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font: italic 700 1.35rem Georgia, serif;
+    color: #00754F;
+    background: #E3FFF4;
+    border: 2px solid var(--ct-paid);
+    box-shadow: 0 0 12px rgba(0, 230, 153, 0.45);
+}
+.history-title { font-size: 1.35rem; font-weight: 700; letter-spacing: -0.02em; }
+.history-hint { font-size: 0.95rem; color: var(--ct-muted); }
+.loana-hint {
+    margin: 0.4rem 0 1.2rem;
+    padding: 0.75rem 1rem;
+    border-radius: 12px;
+    background: #F0FFF9;
+    border-left: 4px solid var(--ct-loana);
+    color: var(--ct-loana-ink);
+}
