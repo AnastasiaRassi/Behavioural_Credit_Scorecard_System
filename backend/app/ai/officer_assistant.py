@@ -2,14 +2,15 @@
 
 Same model client, fact sheet and guardrails as the cardholder chat
 (`assistant.py`); only the audience differs. The sheet is built from the
-cardholder's reduced view, so the probability never reaches OpenAI either. The
-officer reads it in the prediction panel; the assistant explains the band and the
-reasons behind it.
+cardholder's reduced view, so the customer's probability is never in it. The
+officer reads that in the prediction panel; the assistant explains the band, its
+cut-offs and the reasons behind it.
 """
 from __future__ import annotations
 
 import json
 import logging
+import re
 from typing import Callable, Mapping, Sequence
 
 from app.ai import llm_client
@@ -28,8 +29,17 @@ from app.ml import artifacts, worklist
 
 logger = logging.getLogger(__name__)
 
+# A percentage the officer types is usually the probability read off the screen. It is
+# masked for the model, which would otherwise echo it and fail the number check.
+TYPED_PERCENTAGE = re.compile(r"\d+(?:\.\d+)?\s*(?:%|percent)", re.IGNORECASE)
+
+OUT_OF_SCOPE = (
+    "I'm limited to answering questions about this customer's account and the "
+    "model's reasons."
+)
+
 # Recorded with every reply; bump whenever SYSTEM_PROMPT changes.
-PROMPT_VERSION = "v5.2-officer"
+PROMPT_VERSION = "v5.4-officer"
 
 SYSTEM_PROMPT = """You are Loana AI, an assistant in CrediTrait, a credit card prototype. You help a loan officer understand one existing customer's account.
 Everything you know is in FACTS below. It comes from a risk model that estimates whether the customer's next payment will be missed, and from a simulation of next month: the smallest payment toward the current balance, made before the next statement, that would improve the rating.
@@ -40,11 +50,12 @@ Rules:
 1. Tone: calm, objective and concise. Refer to "the customer", never "applicant" (the name only when asked who they are).
 2. Use only the FACTS. Quote amounts exactly as written there. Never invent or estimate a number, percentage, amount, date or scenario.
 3. Changes: only the steps listed under one_month_counterfactual.steps. If the steps list is empty, say plainly that no payment before the next statement, even the whole balance, clears this risk band.
-4. The rating is a band. FACTS do not include a probability; if asked for one, say the officer can read it in the prediction panel.
+4. The rating is a band. FACTS do not include this customer's own percentage; if asked what it is, say the officer can read it in the prediction panel. If asked why a risk counts as High, Medium or Low, or what a band means, answer from how_rating_bands_work: say where the band starts and how it compares with all customers.
 5. Do not approve, deny or recommend a decision, promise an outcome, or say what any lender will decide. The officer decides.
 6. The behavioural segment is a grouping by habits, separate from the risk band. If asked why the customer is in a segment, answer "The customer is in X because ..." using behavioural_segment.this_customer_habits, which are read from this customer's own months. Never describe habits the customer does not have. Do not mention risk, the model, or that it is "not about risk".
 7. At most four short sentences, in plain everyday words a non-specialist would use. Never mention averages, scores, statuses as numbers, features or model terms; say things like "has been behind on payments most months" instead. Lead with the one or two biggest reasons.
 8. You are speaking to the officer about someone else. Write in the third person ("the customer has", "their balance"); never "you" or "your" for the customer's account, even if FACTS or the question use it.
+9. Questions about this customer, their account, history, segment, rating, bands, or what would lower the rating are always in scope: answer them by the rules above (for what would lower it, rule 3). Only if the question is about something else, such as lending policy or general knowledge, or asks for a detail FACTS do not hold, reply with exactly this sentence and nothing more: "{out_of_scope}"
 
 FACTS:
 {facts}"""
@@ -68,6 +79,7 @@ def answer(
     if identity:
         # So the officer can confirm who the assistant is talking about.
         sheet["customer"] = dict(identity)
+    sheet["how_rating_bands_work"] = _band_meaning()
     segment = row.get("segment")
     if segment:
         sheet["behavioural_segment"] = {
@@ -79,8 +91,10 @@ def answer(
     conversation = [{"role": m["role"], "content": m["content"]} for m in messages]
     question = conversation[-1]["content"]
     call = llm_client.chat(
-        [{"role": "system", "content": SYSTEM_PROMPT.format(facts=json.dumps(sheet, indent=1))}]
-        + conversation[-MAX_HISTORY:]
+        [{"role": "system", "content": SYSTEM_PROMPT.format(
+            out_of_scope=OUT_OF_SCOPE, facts=json.dumps(sheet, indent=1)
+        )}]
+        + [_masked(message) for message in conversation[-MAX_HISTORY:]]
     )
 
     reply, reason, rejected, guard = None, call.failure, None, None
@@ -96,11 +110,42 @@ def answer(
                 GuardrailBlocked(reason, context={"reason": reason, "stage": "reply"}).log_line(),
             )
     if reply is None:
-        reply = ChatReply(_template(view, payload), "template", TEMPLATE_NOTE, DISCLAIMER)
+        fallback = _template(view, payload, sheet["how_rating_bands_work"])
+        reply = ChatReply(fallback, "template", TEMPLATE_NOTE, DISCLAIMER)
 
     if on_turn is not None:
         _log(on_turn, row, conversation, question, reply, call, reason, rejected, guard)
     return reply
+
+
+def _masked(message: dict) -> dict:
+    if message["role"] != "user":
+        return message
+    return {**message, "content": TYPED_PERCENTAGE.sub("this level of", message["content"])}
+
+
+def _band_meaning() -> dict:
+    """Where each band starts and what it has meant. Model-wide, nothing about one customer."""
+    config = artifacts.scoring_config()
+    low = f"{config['band_edges']['low_max']:.0%}"
+    high = f"{config['band_edges']['medium_max']:.0%}"
+    observed = f"{config['band_report']['High']['actual_default_rate']:.0%}"
+    overall = f"{config['test_default_rate']:.0%}"
+    return {
+        "cut_offs": (
+            f"High starts at an estimated {high} risk of missing the next payment, "
+            f"Medium runs from {low} to {high}, and Low is below {low}."
+        ),
+        "meaning": (
+            "The bands compare customers with each other: High is roughly the riskiest fifth. "
+            "High does not mean a missed payment is more likely than not."
+        ),
+        "observed": (
+            f"In testing, {observed} of customers rated High missed the next payment, "
+            f"against {overall} of all customers."
+        ),
+        "safety_check": "Repeated or current late payments can raise a Low rating to Medium.",
+    }
 
 
 def _customer_habits(history: Sequence[Mapping]) -> list[str]:
@@ -140,11 +185,11 @@ def _customer_habits(history: Sequence[Mapping]) -> list[str]:
     return habits
 
 
-def _template(view: dict, payload) -> str:
+def _template(view: dict, payload, bands: dict) -> str:
     """A fixed summary of the same facts, for when the model cannot answer."""
     raising = [r["description"] for r in view["reasons"] if r["raises_risk"]]
     lowering = [r["description"] for r in view["reasons"] if not r["raises_risk"]]
-    sentences = [f"The customer is rated {view['risk_band']} risk on this model."]
+    sentences = [f"The customer is rated {view['risk_band']} risk on this model.", bands["cut_offs"]]
     if raising:
         sentences.append("Raising it: " + "; ".join(raising) + ".")
     if lowering:

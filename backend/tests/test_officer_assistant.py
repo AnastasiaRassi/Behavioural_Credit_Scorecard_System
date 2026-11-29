@@ -12,8 +12,8 @@ import json
 import uuid
 
 import pytest
-from app.ai import llm_client, officer_assistant
-from app.ml import worklist
+from app.ai import guardrails, llm_client, officer_assistant
+from app.ml import artifacts, worklist
 from tests.test_coaching import STRESSED
 
 
@@ -65,6 +65,20 @@ def test_a_reply_with_an_invented_number_becomes_the_template(row, monkeypatch):
     assert turns[0].fallback_reason == "invented_numbers"
     assert turns[0].rejected_reply.startswith("The risk is 87.31%")
     assert turns[0].prompt_version == officer_assistant.PROMPT_VERSION
+
+
+def test_the_model_is_told_where_the_bands_start(row, monkeypatch):
+    edge = f"{artifacts.scoring_config()['band_edges']['medium_max']:.0%}"
+    sent = []
+    answer = f"High starts at {edge}."
+    monkeypatch.setattr(llm_client, "chat", lambda m: sent.append(m) or _llm(answer))
+    monkeypatch.setattr(guardrails, "judge_claims", lambda reply, steps: ())
+
+    reply = officer_assistant.answer(row, _ask("Why is a 47% risk High risk?"), record=STRESSED)
+
+    assert f"High starts at an estimated {edge}" in sent[0][0]["content"]
+    assert "47" not in sent[0][-1]["content"]
+    assert (reply.source, reply.reply) == ("model", answer)
 
 
 def test_the_model_is_sent_no_probability(row, monkeypatch):
