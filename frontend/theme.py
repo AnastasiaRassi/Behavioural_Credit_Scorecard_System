@@ -108,8 +108,9 @@ html, body, [data-testid="stApp"], .ct-banner,
     right: 1.5rem;
     bottom: 1.5rem;
     z-index: 1000;
-    width: min(460px, calc(100vw - 2rem));
-    height: min(760px, calc(100vh - 3rem));
+    /* The variables are set by the resize arrow (ui/loana_resize.js). */
+    width: min(var(--loana-w, 460px), calc(100vw - 3rem));
+    height: min(var(--loana-h, 760px), calc(100vh - 3rem));
     gap: 0.6rem;
     padding: 1.1rem;
     overflow-y: auto;
@@ -131,6 +132,28 @@ html, body, [data-testid="stApp"], .ct-banner,
     min-height: 0;
     padding: 0;
     background: rgba(255, 255, 255, 0.85);
+}}
+.st-key-loana_resize {{
+    position: absolute;
+    top: 4px;
+    left: 4px;
+    z-index: 2;
+    width: 24px !important;
+    height: 24px;
+    overflow: hidden;
+}}
+.loana-resize {{
+    width: 24px;
+    height: 24px;
+    line-height: 24px;
+    text-align: center;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.85);
+    color: {LOANA_INK};
+    font-weight: 700;
+    cursor: nwse-resize;
+    user-select: none;
+    touch-action: none;
 }}
 .st-key-loana_panel > * {{ flex-shrink: 0; }}
 /* The messages scroll inside the card; everything under them (presets, input)

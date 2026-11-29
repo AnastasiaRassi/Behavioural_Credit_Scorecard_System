@@ -9,13 +9,15 @@ from functools import lru_cache
 from secrets import token_urlsafe
 
 from fastapi import APIRouter, Depends, Request
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.api.dependencies import get_session, signed_in_user
 from app.core import audit, sessions
 from app.core.exceptions import Forbidden, Unauthenticated
 from app.core.passwords import hash_password, verify_password
-from app.db.models import User
+from app.db.customer_registry import WALK_IN_PREFIX
+from app.db.models import Customer, User
 from app.schemas.sessions import Account, Credentials, ProfileEdit, SignedIn
 
 router = APIRouter(tags=["session"])
@@ -38,15 +40,43 @@ def _rejected() -> Unauthenticated:
     return Unauthenticated("Email or password is incorrect")
 
 
+def _find_account(session: Session, identifier: str) -> User | None:
+    """The account an email, a display name, an account number, or a name followed
+    by its account number points to.
+
+    A name shared by several people matches none of them: guessing would sign
+    someone into a stranger's account. Adding the account number settles it.
+    """
+    if "@" in identifier:
+        # Folded to lower case because that is how the seed and registration store
+        # an email, so a capitalised one is the same account rather than no account.
+        return session.query(User).filter_by(email=identifier.lower()).one_or_none()
+
+    words = identifier.split()
+    if not words:
+        return None
+    last = words[-1].upper()
+    number = words.pop().upper() if last.removeprefix(WALK_IN_PREFIX).isdigit() else None
+    name = " ".join(words).lower()
+
+    query = session.query(User)
+    if number is not None:
+        query = query.join(Customer, Customer.user_id == User.id).filter(
+            Customer.account_number == number
+        )
+    if name:
+        query = query.filter(func.lower(User.display_name) == name)
+    matches = query.limit(2).all()
+    return matches[0] if len(matches) == 1 else None
+
+
 @router.post("/session", response_model=SignedIn)
 def sign_in(
     request: Credentials, http: Request, session: Session = Depends(get_session)
 ):
-    """Exchange an email and password for a signed session token."""
-    # Folded to lower case because that is how the seed and registration store
-    # an email, so a capitalised one is the same account rather than no account.
-    email = request.email.strip().lower()
-    account = session.query(User).filter_by(email=email).one_or_none()
+    """Exchange an email (or display name) and password for a signed session token."""
+    email = request.email.strip()
+    account = _find_account(session, email)
 
     # A customer who never registered has a user but no password, so there is
     # nothing to verify: treated exactly like an unknown email.

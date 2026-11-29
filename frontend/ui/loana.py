@@ -3,23 +3,27 @@
 Closed, it is a round avatar bubble in the bottom-right corner and the page uses the
 full width. Open, it is a fixed chat card over the same corner. Both roles go through
 `dock()`, so the assistant looks the same to a loan officer and to a customer. The
-look is in theme.py, keyed on `PANEL_KEY`, `LAUNCH_KEY`, `CLOSE_KEY` and `CHAT_KEY`.
+look is in theme.py, keyed on the `*_KEY` constants.
 """
 import base64
+import json
 from collections.abc import Callable
 from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
 
 import streamlit as st
+import streamlit.components.v1 as components
 
 AVATAR = Path(__file__).resolve().parent.parent / "assets" / "loana.png"
+RESIZE_SCRIPT = Path(__file__).with_name("loana_resize.js")
 
 # Streamlit turns a container key into the class `st-key-<key>`; theme.py styles it.
 PANEL_KEY = "loana_panel"
 CHAT_KEY = "loana_chat"
 LAUNCH_KEY = "loana_launch"
 CLOSE_KEY = "loana_close"
+RESIZE_KEY = "loana_resize"
 OPEN_STATE = "loana_open"
 # A question another page asked on the user's behalf, sent on the chat's next draw.
 PENDING_STATE = "loana_pending"
@@ -91,8 +95,27 @@ def panel():
             on_click=_set_open,
             args=(False,),
         )
+        _resize_handle()
         header()
         yield
+
+
+def _resize_handle() -> None:
+    """The arrow in the card's top-left corner, and the script that makes it drag."""
+    # Added to the parent page once: a listener owned by the iframe dies with it.
+    script = json.dumps(RESIZE_SCRIPT.read_text(encoding="utf-8"))
+    with st.container(key=RESIZE_KEY):
+        st.markdown(
+            '<div class="loana-resize" title="Drag to resize, double-click to reset">↖</div>',
+            unsafe_allow_html=True,
+        )
+        components.html(
+            "<script>const d=window.parent.document;"
+            "if(!d.getElementById('loana-resize-js')){"
+            "const s=d.createElement('script');s.id='loana-resize-js';"
+            f"s.textContent={script};d.head.appendChild(s);}}</script>",
+            height=0,
+        )
 
 
 def header(subtitle: str = "Financial Health Copilot") -> None:

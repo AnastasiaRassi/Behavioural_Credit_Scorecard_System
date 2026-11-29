@@ -67,6 +67,20 @@ def test_a_capitalised_email_is_the_same_account(client):
     assert _sign_in(client, email=OFFICER_EMAIL.upper()).status_code == 200
 
 
+def test_the_display_name_signs_in_like_the_email(client):
+    """Case and stray spaces do not matter, as for an email."""
+    response = _sign_in(client, email="  test   OFFICER ")
+    assert response.status_code == 200
+    assert response.json()["email"] == OFFICER_EMAIL
+
+
+def test_a_display_name_with_the_wrong_password_is_refused_identically(client):
+    by_name = _sign_in(client, email="Test Officer", password="not it")
+    by_email = _sign_in(client, password="not it")
+    assert by_name.status_code == by_email.status_code == 401
+    assert by_name.json()["detail"] == by_email.json()["detail"]
+
+
 def test_the_password_is_never_echoed(client):
     assert OFFICER_PASSWORD not in _sign_in(client).text
 

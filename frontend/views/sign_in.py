@@ -74,7 +74,10 @@ def render(attempt: Callable[[str, str], tuple[str, str] | None]) -> None:
             st.markdown(_card_header(), unsafe_allow_html=True)
             with st.form("sign_in", border=False):
                 with st.container(key="field_email"):
-                    email = st.text_input("Email", placeholder="you@company.com")
+                    email = st.text_input(
+                        "Email, full name or account number",
+                        placeholder="you@company.com",
+                    )
                 with st.container(key="field_password"):
                     password = st.text_input("Password", type="password")
 
