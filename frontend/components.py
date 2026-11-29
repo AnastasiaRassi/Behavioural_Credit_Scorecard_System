@@ -1,4 +1,7 @@
-"""Shared widgets: the two-level explanation pattern used on every metric.
+"""
+ENGINEER FILE
+
+Shared widgets: the two-level explanation pattern used on every metric.
 
 Level one is a caption always visible under the number. Level two is a 💭 popover
 holding a longer plain-language explanation. Nobody should have to already know

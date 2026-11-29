@@ -1,4 +1,7 @@
-"""Metric captions and 💭 explanations shown in the dashboard.
+"""
+ENGINEER FILE
+
+Metric captions and 💭 explanations shown in the dashboard.
 
 Covers the dashboard's own vocabulary: what a Brier score is, why a number is
 trustworthy. Per-customer and per-feature wording lives in
