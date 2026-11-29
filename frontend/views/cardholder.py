@@ -24,7 +24,7 @@ import streamlit as st
 import api
 import review
 from money import markdown_safe, money, money_or_none
-from ui import insights, loana, nav, thread
+from ui import insights, loana, nav, thread, transactions
 from ui.components import show, stylesheet
 from views import prediction
 
@@ -90,6 +90,23 @@ system for fairness.
 No decision about your account is made automatically. A member of staff reviews
 anything that needs action, and you can ask for a human review of any decision.
 """
+
+
+def screen(session: dict, header: Callable[[], None]) -> None:
+    if session["customer_id"] is None:
+        header()
+        st.subheader("Your account")
+        st.info(
+            "This account is not registered against a customer yet, so there is "
+            "no scored account to show. Link it with: "
+            "`cd backend && python -m app.db.seed`"
+        )
+        return
+    if nav.current() == nav.TRANSACTIONS:
+        header()
+        transactions.render_page(session, session["customer_id"])
+        return
+    render(session["token"], session["customer_id"], header)
 
 
 def render(

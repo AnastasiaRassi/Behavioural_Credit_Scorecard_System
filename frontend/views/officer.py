@@ -111,6 +111,12 @@ ASSISTANT_HELP = (
 )
 
 
+def screen(session: dict, header: Callable[[], None]) -> None:
+    # The acting officer is whoever signed in, not a choice on the page: a
+    # decision records who took it, and that must not be selectable.
+    render(session["email"], session["token"], header, officer_name=session["display_name"])
+
+
 def render(
     officer_email: str, token: str, header: Callable[[], None] = loana.no_header,
     officer_name: str = "",
