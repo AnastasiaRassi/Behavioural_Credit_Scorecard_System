@@ -130,6 +130,16 @@ Open <http://localhost:8502>. Compose starts Postgres, loads the dataset and dem
 into the containers, so saved changes reload without a rebuild; rebuild only after changing
 `requirements.txt`.
 
+### Reset predictions before a demo
+
+```bash
+docker compose exec api python -m app.db.reset_predictions
+```
+
+Deletes every stored prediction, with the officer decisions made on them, so each Risk
+Prediction page shows only **Run prediction** again. It asks before deleting (`--yes` skips
+that); add account numbers to reset only those. Refresh the dashboard afterwards.
+
 ### Demo accounts
 
 With `DEMO_MODE=1` every role has an account on the password `demo`:

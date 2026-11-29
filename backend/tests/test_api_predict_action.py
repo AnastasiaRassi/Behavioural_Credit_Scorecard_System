@@ -189,3 +189,38 @@ def test_a_cardholder_sees_no_model_output_until_they_ask(client, unpredicted_cu
 
     # Stored, so the next read shows it without asking again.
     assert _cardholder_view(client, unpredicted_customer_id).json()["predicted"] is True
+
+
+def test_asking_loana_stores_no_prediction(client, unpredicted_customer_id):
+    response = client.post(
+        f"/cardholders/{unpredicted_customer_id}/chat",
+        json={"messages": [{"role": "user", "content": "Why am I at risk?"}]},
+        headers=bearer(OFFICER_EMAIL),
+    )
+
+    assert response.status_code == 200
+    assert _cardholder_view(client, unpredicted_customer_id).json()["predicted"] is False
+
+
+def test_the_reset_empties_one_customer_and_what_hangs_off_the_score(
+    client, customer_id, api_session
+):
+    from app.db import reset_predictions
+    from app.db.models import Customer
+
+    account = api_session.get(Customer, uuid.UUID(customer_id)).account_number
+    _predict(client, customer_id)
+    client.post(
+        f"/officer/customers/{customer_id}/decisions",
+        json={"decided_by": OFFICER_EMAIL, "action": "monitor", "justification": "Watch."},
+    )
+    before = reset_predictions.count(api_session, [account])
+    assert before["predictions"] >= 1 and before["decisions"] >= 1
+    everyone = reset_predictions.count(api_session, [])["predictions"]
+
+    # The test's transaction is rolled back, so nothing is really deleted.
+    reset_predictions.clear(api_session, [account])
+
+    assert not any(reset_predictions.count(api_session, [account]).values())
+    assert reset_predictions.count(api_session, [])["predictions"] == everyone - before["predictions"]
+    assert client.get(f"/officer/customers/{customer_id}").json()["latest_prediction"] is None

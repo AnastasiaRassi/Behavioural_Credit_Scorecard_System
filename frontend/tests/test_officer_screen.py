@@ -45,9 +45,6 @@ def _detail(customer_id: str) -> dict:
     }
 
 
-_detail.clear = lambda: None
-
-
 def _scored() -> dict:
     return {
         "probability": 0.7, "risk_band": "High", "flagged": True, "threshold": 0.4,
@@ -114,10 +111,25 @@ def faked_api(monkeypatch):
         return []
 
     decisions.clear = lambda: None
+    # What the API has stored, by customer: emptying it is the reset script.
+    stored = recorded.stored = {}
+
+    def predict(customer_id, scored_by):
+        score = {**_scored(), "prediction_id": f"p-{customer_id}"}
+        stored[customer_id] = {
+            **score, "id": score["prediction_id"],
+            "explanation": {"reasons": score["reasons"]},
+        }
+        return score
+
+    def customer_detail(customer_id):
+        return {**_detail(customer_id), "latest_prediction": stored.get(customer_id)}
+
+    customer_detail.clear = lambda: None
 
     fakes = {
         "review_requests": lambda: _requests(),
-        "customer_detail": _detail,
+        "customer_detail": customer_detail,
         "recourse": lambda customer_id, token: {
             "customer_id": customer_id, "current_band": "High",
             "target_band": "Medium", "reachable": True, "achieved_band": "Medium",
@@ -146,7 +158,7 @@ def faked_api(monkeypatch):
             }
         ] if customer_id == "id-111" else [],
         "decide": lambda *args: recorded.append(args),
-        "predict": lambda customer_id, scored_by: _scored(),
+        "predict": predict,
         "approve_review": lambda customer_id, officer: None,
         "reject_review": lambda customer_id, officer: rejected.append(customer_id),
     }
@@ -512,8 +524,12 @@ def test_the_customer_header_switches_between_overview_and_risk_assessment(faked
     app.button(key="customer_mode_risk").click().run()
     assert app.session_state["active_view"] == "customer"
     assert app.button(key="customer_mode_risk").proto.type == "primary"
+    # Nothing run yet: the button alone.
+    assert app.button(key="predict_next_payment").label == "Run prediction"
     text = _text(app)
-    assert "Why this score" in text and "behavioural drivers (SHAP)" in text
+    assert "behavioural drivers (SHAP)" in text
+    assert "Why this score" not in text and "Why this prediction matters" not in text
+    assert "loana_launch_button" not in [b.key for b in app.button]
 
     app.button(key="predict_next_payment").click().run()
     text = _text(app)
@@ -525,6 +541,21 @@ def test_the_customer_header_switches_between_overview_and_risk_assessment(faked
 
     app.button(key="prediction_follow_up").click().run()
     assert app.button(key="customer_mode_overview").proto.type == "primary"
+
+
+def test_a_reset_empties_the_page_even_for_a_score_run_this_session(faked_api):
+    app = _start()
+    _command(app, "111")
+    app.button(key="officer_pick_id-111").click().run()
+    app.button(key="customer_mode_risk").click().run()
+    app.button(key="predict_next_payment").click().run()
+    assert "Why this score" in _text(app)
+
+    faked_api.stored.clear()
+    app.run()
+
+    assert app.button(key="predict_next_payment").label == "Run prediction"
+    assert "Why this score" not in _text(app)
 
 
 def test_a_large_backlog_is_capped_in_messages(faked_api, monkeypatch):

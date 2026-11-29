@@ -180,7 +180,7 @@ def test_the_prediction_page_never_shows_the_probability(
     assert "Why this score" in text and "Last month was late" in text
     assert "Low risk" in text and "%" not in text
     assert "▲ raises the risk" in _captions(app)
-    assert app.button(key="predict_next_payment").label == "Re-run prediction"
+    assert "predict_next_payment" not in [b.key for b in app.button]
 
     app.button(key="prediction_ask_loana").click().run()
     assert app.session_state["loana_open"] is True
@@ -199,3 +199,24 @@ def test_an_unpredicted_account_shows_no_notice_and_no_button(faked_api, monkeyp
     assert "No prediction yet" not in " ".join(m.value for m in app.markdown)
     assert not [b for b in app.button if b.key == "get_prediction"]
     assert [b for b in app.button if b.key == "loana_close"]  # the chat card is there
+
+
+def test_an_unpredicted_prediction_page_holds_only_the_run_button(faked_api, monkeypatch):
+    account = {**_account(), "predicted": False, "risk_band": None}
+    monkeypatch.setattr(api, "cardholder", lambda customer_id, token: dict(account))
+    monkeypatch.setattr(
+        api, "request_prediction",
+        lambda customer_id, token: account.update(predicted=True, risk_band="Low"),
+    )
+    app = AppTest.from_function(_dashboard_app, default_timeout=TIMEOUT)
+    app.session_state["active_view"] = "prediction"
+    app.run()
+
+    assert [(b.key, b.label) for b in app.button] == [("predict_next_payment", "Run prediction")]
+    assert not app.chat_input
+    assert all(m.value.startswith("<style>") for m in app.markdown)
+
+    app.button(key="predict_next_payment").click().run()
+
+    assert "Why this score" in _markdown(app) and "Low risk" in _markdown(app)
+    assert "predict_next_payment" not in [b.key for b in app.button]

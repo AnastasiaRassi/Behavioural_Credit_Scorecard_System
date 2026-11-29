@@ -114,7 +114,9 @@ def render(
         return
     if nav.current() == nav.PREDICTION:
         _prediction_view(token, customer_id, account)
-        loana.dock(lambda: _copilot(token, customer_id))
+        # Before a run the page holds the button alone.
+        if account.get("predicted", True):
+            loana.dock(lambda: _copilot(token, customer_id))
         return
     if not account.get("predicted", True):
         _unpredicted_dashboard(token, customer_id, account)

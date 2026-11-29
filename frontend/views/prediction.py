@@ -55,13 +55,16 @@ def _raises(reason: dict) -> bool:
 
 
 def officer_result(detail: dict) -> tuple[dict | None, bool]:
-    """This session's fresh score, else the last one stored, and whether it is fresh."""
-    fresh = st.session_state.get(f"prediction_{detail['customer_id']}")
-    if fresh is not None:
-        return fresh, True
+    """The last stored score, and whether this session has just run it.
+
+    Nothing stored means no result, even if this session ran one before a reset.
+    """
     stored = detail.get("latest_prediction")
     if stored is None:
         return None, False
+    fresh = st.session_state.get(f"prediction_{detail['customer_id']}")
+    if fresh is not None and fresh.get("prediction_id") == stored.get("id"):
+        return fresh, True
     return {
         "probability": stored["probability"],
         "risk_band": stored["risk_band"],
@@ -73,7 +76,6 @@ def officer_result(detail: dict) -> tuple[dict | None, bool]:
 
 def officer_page(detail: dict, officer_email: str) -> None:
     result, is_fresh = officer_result(detail)
-    band = detail["risk_band"]
     _layout(
         result,
         on_predict=_officer_predict, args=(detail["customer_id"], officer_email),
@@ -82,10 +84,6 @@ def officer_page(detail: dict, officer_email: str) -> None:
         scored_note=(
             "Scored just now and recorded." if is_fresh
             else "The last score recorded for this customer."
-        ),
-        not_run=(
-            f"This account sits in the {BAND_ICONS[band]} {band} band in this month's "
-            "batch. Run the prediction to see the risk and the reasons behind it."
         ),
         problem=st.session_state.pop(PROBLEM_KEY, None),
     )
@@ -117,21 +115,20 @@ def cardholder_page(
         result, on_predict=on_predict, args=(), show_probability=False, scored_note="",
         question=CARDHOLDER_QUESTION, stakes=CARDHOLDER_STAKES,
         follow_up=("Request an officer review", nav.go, (nav.CHAT,)),
-        not_run=(
-            "Run the model on your last six months to see how your next payment "
-            "looks and what is driving it."
-        ),
         problem=problem,
     )
 
 
 def _layout(
     result: dict | None, on_predict: Callable[..., None], args: tuple,
-    show_probability: bool, scored_note: str, not_run: str, problem: str | None,
+    show_probability: bool, scored_note: str, problem: str | None,
     question: str, stakes: str, follow_up: tuple[str, Callable[..., None], tuple],
 ) -> None:
     """`follow_up` is the label, callback and its args for the step after reading the score."""
     stylesheet("prediction.css")
+    if result is None:
+        _start(on_predict, args, problem)
+        return
     show(flatten(f"""
 <div class="prediction-stakes">
 <div class="prediction-stakes-title">Why this prediction matters</div>
@@ -140,21 +137,24 @@ def _layout(
 """))
     score, why = st.columns([2, 3], gap="large")
     with score, st.container(border=True, key="prediction_score"):
-        if result is None:
-            show(f'<div class="prediction-eyebrow">Next payment</div><p class="prediction-empty">{escape(not_run)}</p>')
-        else:
-            _score(result, show_probability, scored_note)
-        st.button(
-            "Re-run prediction" if result else "Predict next payment",
-            type="primary", key="predict_next_payment",
-            on_click=on_predict, args=args, width="stretch",
-        )
+        _score(result, show_probability, scored_note)
         _next_steps(question, follow_up)
     with why, st.container(border=True, key="prediction_why"):
-        _why(result["reasons"] if result else None)
+        _why(result["reasons"])
     if problem:
         st.error(problem)
     _charts(result)
+
+
+def _start(on_predict: Callable[..., None], args: tuple, problem: str | None) -> None:
+    """Before any run: the button alone."""
+    with st.container(key="prediction_start"):
+        st.button(
+            "Run prediction", type="primary", key="predict_next_payment",
+            on_click=on_predict, args=args,
+        )
+    if problem:
+        st.error(problem)
 
 
 def _next_steps(question: str, follow_up: tuple[str, Callable[..., None], tuple]) -> None:
@@ -190,11 +190,8 @@ def _score(result: dict, show_probability: bool, scored_note: str) -> None:
         st.caption(scored_note)
 
 
-def _why(reasons: list[dict] | None) -> None:
+def _why(reasons: list[dict]) -> None:
     show('<div class="prediction-title">Why this score</div>')
-    if reasons is None:
-        show('<p class="prediction-empty">The reasons appear here once the model has run.</p>')
-        return
     raising = sum(_raises(reason) for reason in reasons)
     show(
         f'<p class="prediction-summary">{raising} of {len(reasons)} factors raise the risk, '
@@ -213,9 +210,9 @@ def _why(reasons: list[dict] | None) -> None:
 # --- chart --------------------------------------------------------------------
 
 
-def _charts(result: dict | None) -> None:
+def _charts(result: dict) -> None:
     """Officers only: the factor sizes. The history chart lives on the overview."""
-    reasons = (result or {}).get("reasons") or []
+    reasons = result.get("reasons") or []
     sized = [reason for reason in reasons if "effect" in reason]
     if sized:
         _factor_chart(sized)

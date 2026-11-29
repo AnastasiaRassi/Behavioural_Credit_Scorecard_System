@@ -127,8 +127,8 @@ def render(
     customer_id = st.session_state.get(CUSTOMER_KEY)
     view = nav.current()
     if view == nav.CUSTOMER and customer_id:
-        _customer_page(customer_id, officer_email, token)
-        loana.dock(lambda: _assistant(customer_id))
+        if _customer_page(customer_id, officer_email, token):
+            loana.dock(lambda: _assistant(customer_id))
     elif view == nav.CONVERSATION and st.session_state.get(CONVERSATION_KEY):
         conversation_id = st.session_state[CONVERSATION_KEY]
         _conversation_page(conversation_id, officer_email)
@@ -514,13 +514,16 @@ def _label(match: dict) -> str:
 # --- the customer's record ------------------------------------------------
 
 
-def _customer_page(customer_id: str, officer_email: str, token: str) -> None:
-    """The header with the mode switch, then the mode the officer picked."""
+def _customer_page(customer_id: str, officer_email: str, token: str) -> bool:
+    """The header with the mode switch, then the mode the officer picked.
+
+    False when Loana should stay away: the blank page before a prediction.
+    """
     try:
         detail = api.customer_detail(customer_id)
     except api.ServiceUnavailable as exception:
         api.guard(exception)
-        return
+        return False
 
     segment = detail.get("segment") or {}
     customer_mode.header(
@@ -532,8 +535,9 @@ def _customer_page(customer_id: str, officer_email: str, token: str) -> None:
         stylesheet("dashboard.css")
         if customer_mode.current() == customer_mode.RISK:
             prediction.officer_page(detail, officer_email)
-        else:
-            _overview(detail, token)
+            return detail.get("latest_prediction") is not None
+        _overview(detail, token)
+    return True
 
 
 def _overview(detail: dict, token: str) -> None:

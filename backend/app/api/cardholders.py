@@ -95,9 +95,8 @@ def chat_aboutaccount_for(
     Stateless: the client sends the conversation so far. An empty conversation
     returns Loana's opening interpretation of the account.
     """
+    # Never stores: only the prediction request does, so asking Loana leaves the page blank.
     row, stored, record = account_for(customer_id, session)
-    if stored is None:
-        stored = _score_live(session, row)
     messages = [message.model_dump() for message in request.messages]
     audit.event("cardholder_chat", customer=customer_id, turns=len(messages))
     return assistant.answer(

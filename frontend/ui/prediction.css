@@ -5,6 +5,22 @@
 .st-key-predict_next_payment button:hover { background: #047857; border-color: #047857; color: #FFFFFF; }
 .st-key-predict_next_payment button p { color: #FFFFFF; }
 
+/* Before any run: one large glowing button in the middle of the page. */
+.st-key-prediction_start { min-height: 60vh; justify-content: center; align-items: center; }
+.st-key-prediction_start .st-key-predict_next_payment { width: auto; }
+.st-key-prediction_start button {
+    padding: 1.2rem 3.2rem; border-radius: 999px;
+    animation: prediction-glow 2.2s ease-in-out infinite;
+}
+.st-key-prediction_start button p { font-size: 1.6rem; font-weight: 700; }
+@keyframes prediction-glow {
+    0%, 100% { box-shadow: 0 0 18px 2px rgba(0, 197, 136, .55), 0 0 44px 8px rgba(0, 197, 136, .25); }
+    50% { box-shadow: 0 0 30px 8px rgba(0, 230, 153, .8), 0 0 80px 22px rgba(0, 197, 136, .4); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .st-key-prediction_start button { animation: none; box-shadow: 0 0 30px 8px rgba(0, 197, 136, .6); }
+}
+
 /* Cards and type scale match the overview's panels (insights.css).
    Element-qualified selectors beat Streamlit's own p and li rules. */
 .st-key-prediction_score, .st-key-prediction_why, .st-key-prediction_factor_card, .prediction-stakes {
@@ -37,9 +53,6 @@
 .prediction-sub { color: #475569; font-size: 1rem; font-weight: 500; }
 .prediction-sub b { color: #0F172A; font-weight: 700; }
 .prediction-flag { color: #0F172A; font-size: 1rem; font-weight: 600; margin: .5rem 0 .2rem; }
-.st-key-prediction_score p.prediction-empty, .st-key-prediction_why p.prediction-empty {
-    color: #475569; font-size: .9rem;
-}
 
 /* Quiet next-step links under the action. */
 .st-key-prediction_next { gap: 0; margin-top: .1rem; }
