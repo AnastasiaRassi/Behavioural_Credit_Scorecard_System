@@ -92,6 +92,16 @@ def test_a_valid_filter_becomes_the_reply(monkeypatch):
     assert turn.reply == worklist.describe_cohort(turn.filter.model_dump())
 
 
+def test_six_months_unpaid_is_read_as_five(monkeypatch):
+    sent = {"filter": {"min_months_with_no_payment": 6}}
+    monkeypatch.setattr(llm_client, "chat", lambda m: _llm(json.dumps(sent)))
+
+    turn = triage_assistant.interpret(_ask("no payment in 6 months"))
+
+    assert turn.filter.min_months_with_no_payment == 5
+    assert turn.note == ""
+
+
 def test_prose_around_the_json_is_ignored(monkeypatch):
     monkeypatch.setattr(
         llm_client, "chat",

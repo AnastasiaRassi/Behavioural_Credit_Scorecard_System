@@ -402,6 +402,15 @@ def _command_bar(officer_email: str) -> None:
     _search_results()
 
 
+def _match_count(total: int, shown: int) -> str:
+    if not total:
+        return "Nobody matches."
+    counted = f"{total:,} {'matches' if total == 1 else 'match'}"
+    if shown < total:
+        return f"{counted}; the worklist shows the first {shown}."
+    return f"{counted}."
+
+
 def _handle(asked: str, officer_email: str) -> None:
     if _looks_like_lookup(asked):
         try:
@@ -450,10 +459,7 @@ def _ask_loana(asked: str, officer_email: str) -> None:
     cohort = turn.get("cohort")
     if cohort:
         _show_cohort(cohort, turn["filter"])
-        reply += (
-            f" {cohort['total']:,} match; the worklist shows the first "
-            f"{len(cohort['rows'])}."
-        )
+        reply += f" {_match_count(cohort['total'], len(cohort['rows']))}"
     messages.append({"role": "user", "content": asked})
     messages.append({"role": "assistant", "content": reply, "note": turn.get("note", "")})
     st.session_state[EXCHANGE_KEY] = {
@@ -715,7 +721,7 @@ def _notes(highlights: dict) -> list[str]:
 
     missed = highlights.get("months_with_no_payment")
     if missed:
-        notes.append(f"**{missed}** of six months with no payment")
+        notes.append(f"**{missed}** of five months with no payment")
 
     since = highlights.get("months_since_full_payment")
     notes.append(
@@ -918,14 +924,16 @@ def _worklist(officer_email: str, unread: dict[str, int]) -> None:
 
     _just_scored()
     _chips(st.session_state.get(COHORT_FILTER_KEY) or {})
-    st.caption(f"{markdown_safe(page['description'])} Showing {len(page['rows'])} of {page['total']:,}.")
     rows = page["rows"]
+    showing = f" Showing {len(rows)} of {page['total']:,}." if rows else ""
+    st.caption(f"{markdown_safe(page['description'])}{showing}")
     if not rows:
         st.info("Nobody matches. Drop a condition above to widen the group.")
         return
 
     with st.container(key="officer_worklist"):
-        _worklist_header(rows)
+        with st.container(key="worklist_head"):
+            _worklist_header(rows)
         for row in rows:
             _worklist_row(row, unread.get(row["customer_id"], 0))
     chosen = [row for row in rows if st.session_state.get(_tick_key(row["customer_id"]))]
@@ -975,7 +983,7 @@ def _worklist_row(row: dict, unread: int = 0) -> None:
             f"{row['months_in_arrears']} of 6",
             (row["trajectory"] or "-").capitalize(),
             "-" if utilisation is None else f"{utilisation:.0%}",
-            f"{row['months_with_no_payment']} of 6",
+            f"{row['months_with_no_payment']} of 5",
             markdown_safe(money(row['current_balance'])),
         )):
             column.markdown(value)

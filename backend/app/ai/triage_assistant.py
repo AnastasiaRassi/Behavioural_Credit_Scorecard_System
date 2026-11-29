@@ -52,6 +52,9 @@ TEMPLATE_NOTE = (
     "usable filter. The quick cohorts still work."
 )
 
+# A payment settles the previous month's bill, which the oldest month lacks.
+MAX_UNPAID_MONTHS = 5
+
 OFF_TOPIC = (
     "I can pull groups of customers by months in arrears, whether arrears are "
     "getting worse, utilisation, months without a payment, credit limit, or "
@@ -96,6 +99,10 @@ def interpret(messages: Sequence[Mapping[str, str]]) -> TriageTurn:
         if failure is None:
             if parsed is None:
                 return TriageTurn(OFF_TOPIC, "model", "", None, None, **made)
+            if (parsed.min_months_with_no_payment or 0) > MAX_UNPAID_MONTHS:
+                parsed = parsed.model_copy(
+                    update={"min_months_with_no_payment": MAX_UNPAID_MONTHS}
+                )
             criteria = parsed.model_dump()
             return TriageTurn(
                 worklist.describe_cohort(criteria), "model", "", parsed, None, **made

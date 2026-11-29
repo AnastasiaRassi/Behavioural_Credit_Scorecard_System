@@ -433,6 +433,13 @@ h3 {{ font-size: 1.25rem !important; }}
     letter-spacing: -0.02em;
     line-height: 1.15;
 }}
+/* A long value shrinks, then wraps; Streamlit would cut it off with an ellipsis. */
+[data-testid="stMetricValue"] {{ font-size: clamp(1.35rem, 1.7vw, 2.3rem); }}
+[data-testid="stMetricValue"], [data-testid="stMetricValue"] * {{
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+}}
 [data-testid="stMetricLabel"] p {{
     font-size: 0.78rem !important;
     font-weight: 600;
@@ -584,36 +591,45 @@ hr {{ border-color: {GRID} !important; opacity: 1; }}
 }}
 .st-key-officer_matches {{ gap: 0.5rem; }}
 
-/* The worklist as a card of rows, each with its own way into the dashboard. */
+/* The worklist as a card of rows, styled like the statement table
+   (ui/transactions.css). */
 .st-key-officer_worklist {{
     background: #FFFFFF;
-    border: 1px solid {GRID};
+    border: 1px solid #E2E8F0;
     border-radius: 14px;
-    padding: 0.4rem 1rem;
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+    overflow: hidden;
     gap: 0;
 }}
 .st-key-officer_worklist [data-testid="stHorizontalBlock"] {{ gap: 0.75rem; }}
+/* Streamlit's -1rem markdown margin would drop the text below its checkbox. */
+.st-key-officer_worklist [data-testid="stMarkdownContainer"] {{ margin-bottom: 0; }}
+.st-key-officer_worklist [data-testid="stCheckbox"] {{ min-height: 0; }}
+.st-key-officer_worklist [data-testid="stCheckbox"] label {{ margin: 0; }}
 .st-key-officer_worklist p {{
-    font-size: 0.9rem;
+    font-size: 1rem;
+    color: #0F172A;
+    font-variant-numeric: tabular-nums;
     margin: 0;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
 }}
+.st-key-worklist_head {{ padding: 0.7rem 1rem; background: #F8FAFC; }}
 .worklist-heading {{
     font-size: 0.78rem;
-    font-weight: 600;
-    letter-spacing: 0.4px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
     text-transform: uppercase;
-    color: {MUTED};
+    color: #475569;
     white-space: nowrap;
 }}
 [class*="st-key-worklist_row_"] {{
-    border-top: 1px solid {GRID};
-    padding: 0.15rem 0;
-    transition: background 0.12s ease;
+    border-top: 1px solid #E2E8F0;
+    padding: 0.55rem 1rem;
+    transition: background 0.2s ease;
 }}
-[class*="st-key-worklist_row_"]:hover {{ background: #F3FBF8; }}
+[class*="st-key-worklist_row_"]:hover {{ background: rgba(16, 185, 129, 0.08); }}
 [class*="st-key-worklist_row_"] [data-testid="stColumn"]:last-child {{
     display: flex;
     justify-content: flex-end;
