@@ -17,49 +17,57 @@ from pydantic import ValidationError
 from app.ai import llm_client
 from app.ai.exceptions import LlmBadResponse, error_for
 from app.ai.assistant import MAX_HISTORY
+from app.core.money import TWD_PER_USD
 from app.ml import worklist
-from app.schemas.worklist import TriageFilter
+from app.ml.worklist import MONEY_COLUMNS
+from app.schemas.worklist import COHORT_MAX, TriageFilter
 
 logger = logging.getLogger(__name__)
 
-PROMPT_VERSION = "v1.2-triage"
+PROMPT_VERSION = "v2.0-triage"
 
-SYSTEM_PROMPT = """You are Loana AI in CrediTrait, a credit card prototype. You help a loan officer choose which existing customers to look at.
-You do not see any customer, score or risk. You only translate the officer's request into a filter.
-You are a filter, not an adviser: anything else (explaining an account, a decision, an approval, a review request, policy) gets {"filter": null}.
+SYSTEM_PROMPT = """You are Loana AI in CrediTrait, a credit card prototype. You turn a loan officer's request into a filter over the customer list.
+You see no customer, score or risk. You only write the filter.
 
-Answer with one JSON object and nothing else, in this shape:
-{"filter": {...}}
-or, when the request is not about choosing customers:
-{"filter": null}
+Columns:
+- account_number: number.
+- full_name: text. Compare with eq, contains, starts_with or ends_with.
+- months_in_arrears: 0-6, months behind out of the last six ("behind", "late", "in arrears").
+- trajectory: "improving", "steady" or "deteriorating" ("getting worse").
+- credit_limit, current_balance, last_payment: amounts in US$, written as plain numbers. last_payment is null if they never paid.
+- utilisation_now: share of the limit used, 0.9 is 90%.
+- months_with_no_payment: 0-5, months where money was owed and nothing was paid.
+- risk_band: the score an officer ran: "Low", "Medium" or "High"; null means not scored yet. "not scored" is exactly {"column": "risk_band", "op": "eq", "value": null}.
 
-Filter fields. Leave out any field the officer did not ask for:
-- min_months_in_arrears: integer 0-6. "behind", "late", "in arrears" mean this.
-- trajectory: "improving", "steady" or "deteriorating". "getting worse" is deteriorating.
-- min_utilisation: number, 0.9 means 90% of the limit used.
-- min_months_with_no_payment: integer 0-6, months where money was owed and nothing was paid.
-- min_credit_limit, max_credit_limit: numbers.
-- not_scored: true when the officer wants customers nobody has predicted yet.
-- scored_band: "Low", "Medium" or "High", for customers an officer has already predicted in that band. "low risk" means "Low", "high risk" means "High".
-- sort_by: one of "months_in_arrears", "utilisation_now", "current_balance", "months_with_no_payment".
-- limit: integer 1-25, how many customers to show. Default 10.
+Operators: eq, ne, lt, le, gt, ge, contains, starts_with, ends_with.
 
-Example: "10 customers at least 3 months behind and getting worse, not scored yet"
-{"filter": {"min_months_in_arrears": 3, "trajectory": "deteriorating", "not_scored": true, "limit": 10}}"""
+Answer with one JSON object and nothing else:
+{"filter": {"conditions": [...], "either": [...], "sort_by": column, "descending": true or false, "limit": n}}
+- conditions: every one must hold. Each is {"column": ..., "op": ..., "value": ...}. A range is two conditions.
+- either: at least one must hold. Use it for "or".
+- sort_by, descending: the order. Default months_in_arrears, descending.
+- limit: how many to show. Default 10; use the officer's number, at most 500.
+Leave out what was not asked for. {"filter": {}} means everyone ("show all", "reset", "clear").
+Answer {"filter": null} when the request is not about choosing customers, or when any part of it cannot be expressed with these columns. Never drop or guess a part.
 
-TEMPLATE_NOTE = (
-    "Standard answer: the assistant model is not running, or it did not return a "
-    "usable filter. The quick cohorts still work."
-)
+Example: "20 customers behind 2 to 4 months whose name starts with S, smallest balance first"
+{"filter": {"conditions": [{"column": "months_in_arrears", "op": "ge", "value": 2}, {"column": "months_in_arrears", "op": "le", "value": 4}, {"column": "full_name", "op": "starts_with", "value": "S"}], "sort_by": "current_balance", "descending": false, "limit": 20}}
+
+Example: "limit under US$2,000 or already scored high, not getting worse"
+{"filter": {"conditions": [{"column": "trajectory", "op": "ne", "value": "deteriorating"}], "either": [{"column": "credit_limit", "op": "lt", "value": 2000}, {"column": "risk_band", "op": "eq", "value": "High"}]}}"""
+
+CURRENT_FILTER_PROMPT = """The officer's screen already has this filter:
+{current}
+Decide which kind of request the latest one is:
+- A refinement starts from the list on screen ("only those...", "and...", "also...", "of these...", "sort them..."): return this filter with the change.
+- Anything else ("show me...", "customers who...", "now show...") is a new group: return only what the request itself says and drop every condition above.
+A number in the request always replaces the one above."""
+
+TEMPLATE_NOTE = "LOANA could not read that request. The worklist is unchanged."
+NOT_APPLIED = "LOANA can't filter by that. The worklist is unchanged."
 
 # A payment settles the previous month's bill, which the oldest month lacks.
 MAX_UNPAID_MONTHS = 5
-
-OFF_TOPIC = (
-    "I can pull groups of customers by months in arrears, whether arrears are "
-    "getting worse, utilisation, months without a payment, credit limit, or "
-    "whether anyone has scored them yet."
-)
 
 
 @dataclass(frozen=True)
@@ -77,14 +85,22 @@ class TriageTurn:
     rejected_reply: str | None = None
 
 
-def interpret(messages: Sequence[Mapping[str, str]]) -> TriageTurn:
+def interpret(
+    messages: Sequence[Mapping[str, str]], current: TriageFilter | None = None
+) -> TriageTurn:
     """A filter for the officer's latest request. Always returns a turn.
 
     `messages` is the conversation so far and must end with the officer's request.
+    `current` is the filter on screen, which the officer may have set by hand.
     """
     conversation = [{"role": m["role"], "content": m["content"]} for m in messages]
+    system = SYSTEM_PROMPT
+    shown = current.model_dump(exclude_defaults=True) if current else {}
+    _convert(shown, lambda amount: round(amount / TWD_PER_USD))
+    if shown:
+        system += "\n\n" + CURRENT_FILTER_PROMPT.format(current=json.dumps(shown))
     call = llm_client.chat(
-        [{"role": "system", "content": SYSTEM_PROMPT}] + conversation[-MAX_HISTORY:]
+        [{"role": "system", "content": system}] + conversation[-MAX_HISTORY:]
     )
 
     made = {
@@ -98,14 +114,16 @@ def interpret(messages: Sequence[Mapping[str, str]]) -> TriageTurn:
         parsed, failure = parse(call.text)
         if failure is None:
             if parsed is None:
-                return TriageTurn(OFF_TOPIC, "model", "", None, None, **made)
-            if (parsed.min_months_with_no_payment or 0) > MAX_UNPAID_MONTHS:
-                parsed = parsed.model_copy(
-                    update={"min_months_with_no_payment": MAX_UNPAID_MONTHS}
-                )
+                return TriageTurn(NOT_APPLIED, "model", NOT_APPLIED, None, None, **made)
             criteria = parsed.model_dump()
+            _convert(criteria, lambda amount: amount * TWD_PER_USD)
+            for condition in [*criteria["conditions"], *criteria["either"]]:
+                unpaid = condition["column"] == "months_with_no_payment"
+                if unpaid and condition["op"] in ("eq", "ge") and condition["value"] is not None:
+                    condition["value"] = min(condition["value"], MAX_UNPAID_MONTHS)
             return TriageTurn(
-                worklist.describe_cohort(criteria), "model", "", parsed, None, **made
+                worklist.describe_cohort(criteria), "model", "",
+                TriageFilter.model_validate(criteria), None, **made
             )
 
     error = error_for(failure) if str(failure).startswith("llm_") else LlmBadResponse(
@@ -113,9 +131,16 @@ def interpret(messages: Sequence[Mapping[str, str]]) -> TriageTurn:
     )
     logger.warning("triage assistant: no usable filter; using template: %s", error.log_line())
     return TriageTurn(
-        OFF_TOPIC, "template", TEMPLATE_NOTE, None, failure,
+        TEMPLATE_NOTE, "template", TEMPLATE_NOTE, None, failure,
         **made, rejected_reply=call.text,
     )
+
+
+def _convert(criteria: dict, rate) -> None:
+    """Apply `rate` to every amount: the officer reads US$, the data holds TWD."""
+    for condition in [*criteria.get("conditions", []), *criteria.get("either", [])]:
+        if condition["column"] in MONEY_COLUMNS and condition["value"] is not None:
+            condition["value"] = rate(condition["value"])
 
 
 def parse(text: str) -> tuple[TriageFilter | None, str | None]:
@@ -131,7 +156,11 @@ def parse(text: str) -> tuple[TriageFilter | None, str | None]:
         return None, "triage_wrong_shape"
     if body["filter"] is None:
         return None, None
+    asked = body["filter"]
+    # More rows than the list holds is still a valid request: show the most it can.
+    if isinstance(asked, dict) and isinstance(asked.get("limit"), int):
+        asked["limit"] = min(asked["limit"], COHORT_MAX)
     try:
-        return TriageFilter.model_validate(body["filter"]), None
+        return TriageFilter.model_validate(asked), None
     except ValidationError:
         return None, "triage_invalid_filter"

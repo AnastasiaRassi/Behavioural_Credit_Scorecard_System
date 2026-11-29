@@ -9,6 +9,7 @@ returned a cardholder their probability and log-odds effects and the screen
 merely declined to draw them, the numbers would still be in the response, one
 devtools panel away. What a role cannot see, it is not sent.
 """
+import operator
 from functools import lru_cache
 
 from app.ai.coaching import coach
@@ -128,14 +129,30 @@ def filter_rows(
     return selected
 
 
-# A cohort is something an officer reads and ticks through, not a table to scroll.
-COHORT_MAX = 25
-
-COHORT_SORTS = {
-    "months_in_arrears": "most months in arrears",
-    "utilisation_now": "highest utilisation",
-    "current_balance": "largest balance",
-    "months_with_no_payment": "most months without a payment",
+# How each column reads in the line above the worklist.
+COLUMN_LABELS = {
+    "account_number": "account number",
+    "full_name": "name",
+    "months_in_arrears": "months behind",
+    "trajectory": "trend",
+    "credit_limit": "credit limit",
+    "current_balance": "balance",
+    "utilisation_now": "limit used",
+    "months_with_no_payment": "months without payment",
+    "last_payment": "last payment",
+    "risk_band": "officer score",
+}
+MONEY_COLUMNS = ("credit_limit", "current_balance", "last_payment")
+OPERATOR_WORDS = {
+    "eq": "is", "ne": "is not", "lt": "under", "le": "at most", "gt": "over",
+    "ge": "at least", "contains": "contains", "starts_with": "starts with",
+    "ends_with": "ends with",
+}
+COMPARISONS = {
+    "eq": operator.eq, "ne": operator.ne, "lt": operator.lt, "le": operator.le,
+    "gt": operator.gt, "ge": operator.ge,
+    "contains": lambda held, wanted: wanted in held,
+    "starts_with": str.startswith, "ends_with": str.endswith,
 }
 
 
@@ -158,83 +175,107 @@ def cohort_row(row: dict) -> dict:
     }
 
 
+def _comparable(column: str, value):
+    if isinstance(value, str):
+        return int(value) if column == "account_number" and value.isdigit() else value.casefold()
+    return value
+
+
+def _matches(row: dict, condition: dict) -> bool:
+    column, op = condition["column"], condition["op"]
+    held = _comparable(column, row.get(column))
+    wanted = _comparable(column, condition["value"])
+    if held is None or wanted is None:
+        # A missing value is only ever equal, or unequal, to "none".
+        return (op == "eq" and held == wanted) or (op == "ne" and held != wanted)
+    if column in MONEY_COLUMNS and op in ("eq", "ne"):
+        # Asked in whole US$, held in TWD: equal means the same figure on screen.
+        held, wanted = money(held), money(wanted)
+    return COMPARISONS[op](held, wanted)
+
+
 def select_cohort(
-    rows: list[dict], criteria: dict, scored: set[str], bands: dict[str, str] | None = None
+    rows: list[dict], criteria: dict,
+    bands: dict[str, str] | None = None, names: dict[str, str] | None = None,
 ) -> list[dict]:
     """Cohort rows matching `criteria` (a TriageFilter dump), sorted, uncapped.
 
-    `scored` is the account numbers someone has already run a prediction on, used
-    by `not_scored`; `bands` maps those accounts to their latest band, used by
-    `scored_band`. The database knows both, this module does not.
+    `bands` maps scored accounts to their latest officer-run band and `names`
+    accounts to names. The database knows both, this module does not.
     """
-    selected = [cohort_row(row) for row in rows]
-
-    def at_least(field: str, minimum) -> None:
-        nonlocal selected
-        if minimum is not None:
-            selected = [r for r in selected if (r[field] or 0) >= minimum]
-
-    at_least("months_in_arrears", criteria.get("min_months_in_arrears"))
-    at_least("utilisation_now", criteria.get("min_utilisation"))
-    at_least("months_with_no_payment", criteria.get("min_months_with_no_payment"))
-    at_least("credit_limit", criteria.get("min_credit_limit"))
-
-    if criteria.get("max_credit_limit") is not None:
-        selected = [r for r in selected if r["credit_limit"] <= criteria["max_credit_limit"]]
-    if criteria.get("trajectory"):
-        selected = [r for r in selected if r["trajectory"] == criteria["trajectory"]]
-    if criteria.get("not_scored"):
-        selected = [r for r in selected if r["account_number"] not in scored]
-    if criteria.get("scored_band"):
-        bands = bands or {}
-        selected = [
-            r for r in selected if bands.get(r["account_number"]) == criteria["scored_band"]
-        ]
-
+    bands, names = bands or {}, names or {}
+    conditions = criteria.get("conditions") or []
+    either = criteria.get("either") or []
     sort_by = criteria.get("sort_by") or "months_in_arrears"
+    selected = []
+    for queued in rows:
+        row = cohort_row(queued)
+        account = row["account_number"]
+        seen = {**row, "risk_band": bands.get(account), "full_name": names.get(account)}
+        if all(_matches(seen, c) for c in conditions) and (
+            not either or any(_matches(seen, c) for c in either)
+        ):
+            selected.append((_comparable(sort_by, seen[sort_by]), row))
+
     # Account number breaks ties, so the same question always lists the same people.
-    selected.sort(key=lambda r: (-(r[sort_by] or 0), int(r["account_number"])))
-    return selected
+    selected.sort(key=lambda pair: int(pair[1]["account_number"]))
+    present = [pair for pair in selected if pair[0] is not None]
+    present.sort(key=lambda pair: pair[0], reverse=criteria.get("descending", True))
+    missing = [pair for pair in selected if pair[0] is None]
+    return [row for _, row in present + missing]
+
+
+def _describe_condition(condition: dict) -> str:
+    column, op, value = condition["column"], condition["op"], condition["value"]
+    if column == "risk_band" and value is None:
+        return "not scored yet" if op == "eq" else "scored by an officer"
+    if value is None:
+        shown = "none"
+    elif column in MONEY_COLUMNS:
+        shown = money(value)
+    elif column == "utilisation_now":
+        shown = f"{value:.0%}"
+    elif column == "full_name":
+        shown = f"“{value}”"
+    elif isinstance(value, float):
+        shown = f"{value:g}"
+    else:
+        shown = str(value)
+    return f"{COLUMN_LABELS[column]} {OPERATOR_WORDS[op]} {shown}"
 
 
 def describe_cohort(criteria: dict) -> str:
     """The filter in plain words. Built from the validated filter, never from LLM text."""
-    parts = []
-    if criteria.get("min_months_in_arrears"):
-        parts.append(f"{criteria['min_months_in_arrears']}+ months in arrears")
-    if criteria.get("trajectory"):
-        parts.append(f"arrears {criteria['trajectory']}")
-    if criteria.get("min_utilisation") is not None:
-        parts.append(f"utilisation at least {criteria['min_utilisation']:.0%}")
-    if criteria.get("min_months_with_no_payment"):
-        parts.append(f"no payment in {criteria['min_months_with_no_payment']}+ months")
-    if criteria.get("min_credit_limit") is not None:
-        parts.append(f"limit at least {money(criteria['min_credit_limit'])}")
-    if criteria.get("max_credit_limit") is not None:
-        parts.append(f"limit at most {money(criteria['max_credit_limit'])}")
-    if criteria.get("not_scored"):
-        parts.append("not scored yet")
-    if criteria.get("scored_band"):
-        parts.append(f"a {criteria['scored_band']} risk score from an officer")
+    parts = [_describe_condition(c) for c in criteria.get("conditions") or []]
+    either = [_describe_condition(c) for c in criteria.get("either") or []]
+    if either:
+        parts.append(" or ".join(either))
 
     who = "Customers with " + ", ".join(parts) if parts else "All customers"
-    order = COHORT_SORTS[criteria.get("sort_by") or "months_in_arrears"]
-    return f"{who}, {order} first."
+    sort_by = criteria.get("sort_by") or "months_in_arrears"
+    descending = criteria.get("descending", True)
+    if sort_by == "full_name":
+        order = "Z to A" if descending else "A to Z"
+    else:
+        order = "highest first" if descending else "lowest first"
+    return f"{who}, sorted by {COLUMN_LABELS[sort_by]}, {order}."
 
 
 # The officer's one-click cohorts, in the shape Loana fills. Unscored only, so
 # working through one empties it. The briefing counts each of them.
+_NOT_SCORED = {"column": "risk_band", "op": "eq", "value": None}
 QUICK_COHORTS = (
-    ("Getting worse, 2+ months behind", {
-        "min_months_in_arrears": 2, "trajectory": "deteriorating", "not_scored": True,
-    }),
-    ("No payment in 3+ months", {
-        "min_months_with_no_payment": 3, "sort_by": "months_with_no_payment",
-        "not_scored": True,
-    }),
-    ("Using 90%+ of their limit", {
-        "min_utilisation": 0.9, "sort_by": "utilisation_now", "not_scored": True,
-    }),
+    ("Getting worse, 2+ months behind", {"conditions": [
+        {"column": "months_in_arrears", "op": "ge", "value": 2},
+        {"column": "trajectory", "op": "eq", "value": "deteriorating"},
+        _NOT_SCORED,
+    ]}),
+    ("No payment in 3+ months", {"conditions": [
+        {"column": "months_with_no_payment", "op": "ge", "value": 3}, _NOT_SCORED,
+    ], "sort_by": "months_with_no_payment"}),
+    ("Using 90%+ of their limit", {"conditions": [
+        {"column": "utilisation_now", "op": "ge", "value": 0.9}, _NOT_SCORED,
+    ], "sort_by": "utilisation_now"}),
 )
 
 # How each quick cohort reads inside the briefing sentence.
@@ -245,23 +286,17 @@ BRIEFING_PHRASES = (
 )
 
 
-def briefing(rows: list[dict], scored: set[str]) -> tuple[list[dict], dict | None]:
-    """Each quick cohort's size, and the customer to start with.
-
-    The lead is the largest balance among those getting worse: the biggest
-    exposure in the group most likely to need a call. None when that group is empty.
-    """
-    cohorts = []
-    lead = None
-    for number, (label, criteria) in enumerate(QUICK_COHORTS):
-        matching = select_cohort(rows, criteria, scored)
-        cohorts.append({"label": label, "filter": criteria, "total": len(matching)})
-        if number == 0 and matching:
-            lead = max(matching, key=lambda row: row["current_balance"])
-    return cohorts, lead
+def briefing(rows: list[dict], scored: set[str]) -> list[dict]:
+    """Each quick cohort's size."""
+    statuses = dict.fromkeys(scored, "scored")
+    return [
+        {"label": label, "filter": criteria,
+         "total": len(select_cohort(rows, criteria, statuses))}
+        for label, criteria in QUICK_COHORTS
+    ]
 
 
-def describe_briefing(cohorts: list[dict], lead: dict | None) -> str:
+def describe_briefing(cohorts: list[dict]) -> str:
     """Loana's opening line, written from the counts, never by the LLM."""
     parts = [
         f"**{cohort['total']:,}** {phrase}"
@@ -276,15 +311,7 @@ def describe_briefing(cohorts: list[dict], lead: dict | None) -> str:
 
     listed = parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]
     # These are ranked by the overnight model; "scored" means an officer ran one.
-    text = f"Flagged for review, no officer score yet: {listed}."
-    if lead:
-        who = lead.get("full_name") or f"account {lead['account_number']}"
-        text += (
-            f" I'd start with **{who}** (account {lead['account_number']}): "
-            f"{lead['months_in_arrears']} of 6 months behind and getting worse, with "
-            f"the largest balance in that group at {money(lead['current_balance'])}."
-        )
-    return text
+    return f"Flagged for review, no officer score yet: {listed}."
 
 
 def find(account_number: str) -> dict | None:

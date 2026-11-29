@@ -1,7 +1,7 @@
 """Shapes for the officer worklist and the cardholder's own view."""
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class QueueReason(BaseModel):
@@ -129,8 +129,48 @@ class QueuePage(BaseModel):
     rows: list[QueueRow]
 
 
+Column = Literal[
+    "account_number", "full_name", "months_in_arrears", "trajectory", "credit_limit",
+    "current_balance", "utilisation_now", "months_with_no_payment", "last_payment",
+    "risk_band",
+]
+Operator = Literal["eq", "ne", "lt", "le", "gt", "ge", "contains", "starts_with", "ends_with"]
+TEXT_COLUMNS = {"full_name", "trajectory", "risk_band"}
+CHOICES = {
+    "trajectory": ("improving", "steady", "deteriorating"),
+    "risk_band": ("Low", "Medium", "High"),
+}
+ORDERING = ("lt", "le", "gt", "ge")
+# Every row is drawn with its own widgets, so a page cannot be unbounded.
+COHORT_MAX = 500
+
+
+class Condition(BaseModel):
+    """One comparison on one column. A null value means "has none"."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    column: Column
+    op: Operator
+    value: int | float | str | None
+
+    @model_validator(mode="after")
+    def _value_fits_the_column(self):
+        if self.value is None:
+            fits = self.op in ("eq", "ne")
+        elif self.column in CHOICES:
+            fits = self.op in ("eq", "ne") and self.value in CHOICES[self.column]
+        elif self.column in TEXT_COLUMNS:
+            fits = isinstance(self.value, str) and self.op not in ORDERING
+        else:
+            fits = not isinstance(self.value, str) and self.op in ("eq", "ne", *ORDERING)
+        if not fits:
+            raise ValueError(f"{self.op} {self.value!r} does not fit {self.column}")
+        return self
+
+
 class TriageFilter(BaseModel):
-    """Which customers to pull into view. Unset fields do not filter.
+    """Which customers to pull into view, composed from any columns.
 
     The only shape Loana's triage output is trusted in: anything the LLM writes
     outside these fields is discarded.
@@ -138,20 +178,15 @@ class TriageFilter(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    min_months_in_arrears: int | None = Field(default=None, ge=0, le=6)
-    trajectory: Literal["improving", "steady", "deteriorating"] | None = None
-    min_utilisation: float | None = Field(default=None, ge=0, le=2, description="0.9 is 90%")
-    min_months_with_no_payment: int | None = Field(default=None, ge=0, le=6)
-    min_credit_limit: float | None = Field(default=None, ge=0)
-    max_credit_limit: float | None = Field(default=None, ge=0)
-    not_scored: bool | None = Field(default=None, description="Only customers nobody has predicted yet")
-    scored_band: Literal["Low", "Medium", "High"] | None = Field(
-        default=None, description="Only customers whose latest officer-run prediction is this band"
+    conditions: list[Condition] = Field(
+        default_factory=list, max_length=20, description="All must hold"
     )
-    sort_by: Literal[
-        "months_in_arrears", "utilisation_now", "current_balance", "months_with_no_payment"
-    ] = "months_in_arrears"
-    limit: int = Field(default=10, ge=1, le=25)
+    either: list[Condition] = Field(
+        default_factory=list, max_length=20, description="At least one must hold"
+    )
+    sort_by: Column = "months_in_arrears"
+    descending: bool = True
+    limit: int = Field(default=10, ge=1, le=COHORT_MAX)
 
 
 class CohortRow(BaseModel):
@@ -184,11 +219,10 @@ class BriefingCohort(BaseModel):
 
 
 class Briefing(BaseModel):
-    """Loana's opening on the officer landing: counts and a place to start."""
+    """Loana's opening on the officer landing: the counts."""
 
     text: str = Field(description="Written from the counts, never by the LLM")
     cohorts: list[BriefingCohort]
-    lead: CohortRow | None = Field(default=None, description="Who to open first, if anyone")
 
 
 class TriageRequest(BaseModel):
@@ -196,6 +230,9 @@ class TriageRequest(BaseModel):
 
     messages: list["ChatMessage"] = Field(min_length=1, max_length=40)
     asked_by: str | None = Field(default=None, description="Email of the officer asking, for the log")
+    current_filter: TriageFilter | None = Field(
+        default=None, description="The filter on the officer's screen"
+    )
 
 
 class TriageReply(BaseModel):

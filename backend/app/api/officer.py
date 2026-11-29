@@ -44,6 +44,7 @@ from app.schemas.worklist import (
     TriageRequest,
 )
 from fastapi import APIRouter, Depends, Query, status
+from pydantic import ValidationError
 from sqlalchemy import case
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -331,12 +332,16 @@ def predict_selected(request: BulkPredictRequest, session: Session = Depends(get
     ]
 
 
-def _cohort(session: Session, criteria: TriageFilter) -> CohortPage:
+def _cohort(session: Session, criteria: TriageFilter, offset: int = 0) -> CohortPage:
     """The customers a filter selects, with their latest officer-run score if any."""
     dumped = criteria.model_dump()
     bands = queue_predictions.latest_band_by_account(session)
-    matching = worklist.select_cohort(worklist.all_rows(), dumped, set(bands), bands)
-    page = _with_customer_ids(session, matching[: criteria.limit])
+    # Names live in the database, so they are read only when the filter needs them.
+    asked = [*criteria.conditions, *criteria.either]
+    by_name = criteria.sort_by == "full_name" or any(c.column == "full_name" for c in asked)
+    names = queue_predictions.name_by_account(session) if by_name else {}
+    matching = worklist.select_cohort(worklist.all_rows(), dumped, bands, names)
+    page = _with_customer_ids(session, matching[offset : offset + criteria.limit])
     latest = queue_predictions.latest_by_customer(
         session, [uuid.UUID(row["customer_id"]) for row in page]
     )
@@ -357,14 +362,19 @@ def _cohort(session: Session, criteria: TriageFilter) -> CohortPage:
 
 @router.get("/briefing", response_model=Briefing)
 def read_briefing(session: Session = Depends(get_session)):
-    """What Loana opens the landing with: each quick cohort's size and who to start with.
+    """What Loana opens the landing with: each quick cohort's size.
 
     Built once per day and stored; a copy from an earlier day is stale and rebuilt.
     """
     today = date.today()
     stored = session.get(DailyBriefing, today)
     if stored is not None:
-        return Briefing.model_validate(stored.payload)
+        try:
+            return Briefing.model_validate(stored.payload)
+        except ValidationError:
+            # Stored under an earlier shape of the filter.
+            session.delete(stored)
+            session.flush()
 
     briefing = _build_briefing(session)
     try:
@@ -378,20 +388,20 @@ def read_briefing(session: Session = Depends(get_session)):
 
 
 def _build_briefing(session: Session) -> Briefing:
-    cohorts, lead = worklist.briefing(
+    cohorts = worklist.briefing(
         worklist.all_rows(), queue_predictions.scored_account_numbers(session)
     )
-    if lead:
-        lead = _with_customer_ids(session, [lead])[0]
-    return Briefing(
-        text=worklist.describe_briefing(cohorts, lead), cohorts=cohorts, lead=lead
-    )
+    return Briefing(text=worklist.describe_briefing(cohorts), cohorts=cohorts)
 
 
 @router.post("/cohort", response_model=CohortPage)
-def read_cohort(criteria: TriageFilter, session: Session = Depends(get_session)):
+def read_cohort(
+    criteria: TriageFilter,
+    offset: int = Query(default=0, ge=0, description="Matching customers to skip"),
+    session: Session = Depends(get_session),
+):
     """A cohort from an explicit filter: the quick cohorts, or a filter Loana proposed."""
-    page = _cohort(session, criteria)
+    page = _cohort(session, criteria, offset)
     audit.event("cohort", filter=page.description, total=page.total, shown=len(page.rows))
     return page
 
@@ -406,7 +416,9 @@ def triage(request: TriageRequest, session: Session = Depends(get_session)):
         raise InvalidRequest("messages must end with the officer's request")
     officer = user_by_email(session, request.asked_by, "officer") if request.asked_by else None
 
-    turn = triage_assistant.interpret([m.model_dump() for m in request.messages])
+    turn = triage_assistant.interpret(
+        [m.model_dump() for m in request.messages], request.current_filter
+    )
     cohort = _cohort(session, turn.filter) if turn.filter else None
     chat_log.record_triage(session, {
         "officer_id": officer.id if officer else None,

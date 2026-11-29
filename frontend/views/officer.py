@@ -4,10 +4,10 @@ CrediTrait is a behavioural scorecard for existing customers. It raises an early
 warning; it does not approve or deny anyone. A customer who thinks the rating is
 wrong can ask for a human review, and the officer decides whether it should stand.
 
-Two states on one page, no tabs. With nobody selected it is a landing page led by
-Loana: a briefing written from the worklist counts, one command bar that either
-finds a customer or asks Loana for a cohort, the cohort's filter as removable
-chips, and the worklist. The officer ticks customers and runs "predict selected";
+Two states on one page, no tabs. With nobody selected it is a landing page: Loana's
+greeting, count tiles for the main groups, one command bar that either
+finds a customer or asks Loana for a cohort, and the worklist, already filled. The
+officer ticks customers and runs "predict selected";
 no score is shown until someone runs one. Once the officer picks
 a customer, the page becomes that customer's page at full width, switched between
 Overview and Risk assessment from its header (ui/customer_mode.py), with Loana AI
@@ -54,17 +54,19 @@ CONVERSATION_KEY = "officer_conversation_id"
 # Only the triage turns, which are what Loana is sent; searches are not.
 TRIAGE_CHAT_KEY = "officer_triage_chat"
 COMMAND_KEY = "officer_command"
+SUBMITTED_KEY = "officer_command_submitted"
+LAST_COMMAND_KEY = "officer_command_last"
 BRIEFING_KEY = "officer_briefing"
 # The briefing types itself out once per session, then stays still.
 BRIEFED_KEY = "officer_briefed"
-EXCHANGE_KEY = "officer_exchange"
+WARNING_KEY = "officer_command_warning"
 SEARCH_KEY = "officer_search"
 COHORT_KEY = "officer_cohort"
 COHORT_FILTER_KEY = "officer_cohort_filter"
-# Ticks and chips are widgets, so resetting them needs fresh keys.
+OFFSET_KEY = "officer_cohort_offset"
+# Ticks are widgets, so resetting them needs fresh keys.
 EDITOR_VERSION_KEY = "officer_cohort_editor_version"
 TICK_PREFIX = "officer_tick_"
-CHIPS_KEY = "officer_chips"
 COHORT_ERROR_KEY = "officer_cohort_error"
 JUST_SCORED_KEY = "officer_just_scored"
 NOTICE_KEY = "officer_notice"
@@ -82,9 +84,11 @@ COMMAND_PLACEHOLDER = (
     "Ask LOANA for a group, or find a customer by name or account..."
 )
 EMPTY_WORKLIST = (
-    "No customers pulled in yet. Pick one of LOANA's suggestions above, or ask for "
-    "a group, such as *customers three months behind and getting worse*."
+    "No customers pulled in yet. Choose a group above, or ask for one, such as "
+    "*customers three months behind and getting worse*."
 )
+# TriageFilter's default limit.
+PAGE_SIZE = 10
 # api.search_customers' default page size.
 SEARCH_LIMIT = 25
 # Seconds per word when Loana's text types itself out.
@@ -97,12 +101,6 @@ COHORT_WORDS = {
     "utilization", "using", "used", "scored", "unscored", "customers", "who",
     "with", "balance", "missed", "over", "under", "all", "top",
 }
-
-# The filter fields shown as chips, in reading order; sort and limit are not.
-CHIP_FIELDS = (
-    "min_months_in_arrears", "trajectory", "min_months_with_no_payment",
-    "min_utilisation", "min_credit_limit", "max_credit_limit", "not_scored", "scored_band",
-)
 
 # Relative widths of the worklist's columns: tick, five facts, the dashboard link.
 WORKLIST_HEADINGS = (
@@ -300,11 +298,60 @@ def _request_card(item: dict, band: str | None, now: datetime, officer_email: st
 
 
 def _landing(officer_email: str, officer_name: str) -> None:
-    """Nobody is open: Loana's briefing, the command bar, then the worklist."""
+    """Nobody is open: Loana's pick, the command bar, the filters, then the worklist."""
     requests = _all_requests()
-    _briefing(officer_name, len(review.conversations(requests)))
+    try:
+        brief = api.briefing()
+    except api.ServiceUnavailable:
+        brief = None
+
+    _briefing(officer_name, brief)
+    _preload(brief)
+    _tiles(brief, len(review.conversations(requests)))
     _command_bar(officer_email)
     _worklist(officer_email, review.unread_by_customer(requests))
+
+
+def _preload(brief: dict | None) -> None:
+    """Open the worklist on the most urgent group that has anyone in it."""
+    if not brief or st.session_state.get(COHORT_KEY):
+        return
+    first = next((cohort for cohort in brief["cohorts"] if cohort["total"]), None)
+    if first:
+        _pull_cohort(first["filter"])
+
+
+def _tiles(brief: dict | None, waiting: int) -> None:
+    """One-click groups with their counts, plus the customers waiting for a review."""
+    cohorts = brief["cohorts"] if brief else []
+    shown = _set_conditions(st.session_state.get(COHORT_FILTER_KEY) or {})
+    with st.container(key="officer_tiles"):
+        columns = st.columns(len(cohorts) + 1)
+        for number, (column, cohort) in enumerate(zip(columns, cohorts)):
+            column.button(
+                _tile_label(cohort["label"], cohort["total"]), key=f"officer_tile_{number}",
+                # Primary marks the group the worklist is showing.
+                type="primary" if _set_conditions(cohort["filter"]) == shown else "secondary",
+                disabled=not cohort["total"], width="stretch",
+                on_click=_pull_cohort, args=(cohort["filter"],),
+            )
+        columns[-1].button(
+            _tile_label("Waiting for a review", waiting), key="officer_tile_waiting",
+            width="stretch", on_click=nav.go, args=(nav.CHAT,),
+        )
+
+
+def _tile_label(label: str, count: int) -> str:
+    return f":small[{count:,}]  \n{label}"
+
+
+def _set_conditions(criteria: dict) -> set:
+    """The filter's conditions, ignoring their order, the sort and the limit."""
+    return {
+        (group, condition["column"], condition["op"], condition["value"])
+        for group in ("conditions", "either")
+        for condition in criteria.get(group) or []
+    }
 
 
 def _greeting(officer_name: str) -> str:
@@ -328,52 +375,30 @@ def _say(text: str, fresh: bool) -> None:
         st.markdown(markdown_safe(text))
 
 
-def _briefing(officer_name: str, waiting: int) -> None:
-    """Loana opens the page: what is waiting, a place to start, one-click cohorts.
-
-    The text comes from the backend, written from the counts, so it cannot claim
-    a number the worklist does not hold.
-    """
+def _briefing(officer_name: str, brief: dict | None) -> None:
+    """Loana's greeting, in a single row."""
     with st.container(key=BRIEFING_KEY):
-        loana.header("Triage assistant")
-        st.markdown(f"### {_greeting(officer_name)}")
-        try:
-            brief = api.briefing()
-        except api.ServiceUnavailable:
-            st.markdown(
-                "I can't reach the worklist right now. Once the service is back I'll "
-                "tell you who to look at first."
+        who, words = st.columns([1.4, 5.8], vertical_alignment="center")
+        with who:
+            loana.header("Triage assistant")
+        with words:
+            if brief is None:
+                said = "I can't reach the worklist right now."
+            else:
+                said = _opening(brief)
+            _say(
+                f"{_greeting(officer_name)} {said}",
+                fresh=brief is not None and not st.session_state.get(BRIEFED_KEY),
             )
-            return
+        if brief is not None:
+            st.session_state[BRIEFED_KEY] = True
 
-        text = brief["text"]
-        if waiting:
-            text += (
-                f" **{waiting}** {'customer is' if waiting == 1 else 'customers are'} "
-                "also waiting for a human review in Officer reviews."
-            )
-        _say(text, fresh=not st.session_state.get(BRIEFED_KEY))
-        st.session_state[BRIEFED_KEY] = True
 
-        with st.container(horizontal=True, key="officer_suggestions"):
-            for number, cohort in enumerate(brief["cohorts"]):
-                st.button(
-                    f"{cohort['label']} · {cohort['total']:,}",
-                    key=f"officer_quick_{number}", disabled=not cohort["total"],
-                    on_click=_quick_cohort, args=(cohort["filter"],),
-                )
-            lead = brief.get("lead")
-            if lead:
-                who = lead.get("full_name") or f"account {lead['account_number']}"
-                st.button(
-                    f"Open {who}'s dashboard →", key="officer_lead", type="primary",
-                    on_click=_select, args=(lead["customer_id"],),
-                )
-            if waiting:
-                st.button(
-                    "Open Officer reviews", key="officer_open_messages",
-                    on_click=nav.go, args=(nav.CHAT,),
-                )
+def _opening(brief: dict) -> str:
+    """Points at the groups, never at one customer."""
+    if any(cohort["total"] for cohort in brief["cohorts"]):
+        return "Pick a group below, or tell me which customers you're looking for."
+    return "Nothing is flagged for review. Ask me for a different group below."
 
 
 # --- the command bar --------------------------------------------------------
@@ -391,27 +416,30 @@ def _looks_like_lookup(text: str) -> bool:
     return len(words) <= 3 and not (set(words) & COHORT_WORDS) and not re.search(r"\d", text)
 
 
+def _keep_command() -> None:
+    """A chat input empties on submit; putting the text back lets it be edited."""
+    asked = st.session_state[COMMAND_KEY]
+    st.session_state[SUBMITTED_KEY] = st.session_state[LAST_COMMAND_KEY] = asked
+    st.session_state[COMMAND_KEY] = asked
+
+
 def _command_bar(officer_email: str) -> None:
     """One box: a name or account finds the customer, anything else goes to Loana."""
     # Inside a container, so the chat input sits here rather than pinned to the foot.
+    # Streamlit drops the widget's state on other pages, so the text is put back.
+    if COMMAND_KEY not in st.session_state and st.session_state.get(LAST_COMMAND_KEY):
+        st.session_state[COMMAND_KEY] = st.session_state[LAST_COMMAND_KEY]
     with st.container(key="officer_command_bar"):
-        asked = st.chat_input(COMMAND_PLACEHOLDER, key=COMMAND_KEY)
+        st.chat_input(COMMAND_PLACEHOLDER, key=COMMAND_KEY, on_submit=_keep_command)
+    asked = st.session_state.pop(SUBMITTED_KEY, None)
     if asked and asked.strip():
         _handle(asked.strip(), officer_email)
-    _exchange()
+    _warning()
     _search_results()
 
 
-def _match_count(total: int, shown: int) -> str:
-    if not total:
-        return "Nobody matches."
-    counted = f"{total:,} {'matches' if total == 1 else 'match'}"
-    if shown < total:
-        return f"{counted}; the worklist shows the first {shown}."
-    return f"{counted}."
-
-
 def _handle(asked: str, officer_email: str) -> None:
+    st.session_state.pop(WARNING_KEY, None)
     if _looks_like_lookup(asked):
         try:
             matches = api.search_customers(asked)
@@ -421,64 +449,41 @@ def _handle(asked: str, officer_email: str) -> None:
         # A name nobody has goes on to Loana; an account number nobody has is a miss.
         if matches or _is_account(asked):
             st.session_state[SEARCH_KEY] = asked
-            count = len(matches)
-            # Search returns at most SEARCH_LIMIT, so a full page may hide more.
-            found = (
-                f"Here are the first {count} customers" if count >= SEARCH_LIMIT
-                else f"Found {count} customer{'' if count == 1 else 's'}"
-            )
-            reply = (
-                f"{found} matching “{asked}”. Pick one to open their dashboard."
-                if matches else f"No customer matches “{asked}”."
-            )
-            st.session_state[EXCHANGE_KEY] = {"asked": asked, "reply": reply, "fresh": True}
+            if not matches:
+                st.session_state[WARNING_KEY] = f"No customer matches “{asked}”."
             return
     st.session_state.pop(SEARCH_KEY, None)
     _ask_loana(asked, officer_email)
 
 
 def _ask_loana(asked: str, officer_email: str) -> None:
-    """Loana fills a filter; the backend checks it and writes her reply from it,
-    so nothing she says can name a customer or a risk the data does not back."""
+    """Loana only fills a filter: the worklist is her answer, and the one thing
+    said back is a warning when the result may not be what was asked."""
     messages = st.session_state.setdefault(TRIAGE_CHAT_KEY, [])
-    sent = [
-        *({"role": m["role"], "content": m["content"]} for m in messages),
-        {"role": "user", "content": asked},
-    ]
+    sent = [*messages, {"role": "user", "content": asked}]
     with st.spinner("LOANA is reading the worklist..."):
         try:
-            turn = api.triage(sent, asked_by=officer_email)
+            turn = api.triage(
+                sent, asked_by=officer_email,
+                current_filter=st.session_state.get(COHORT_FILTER_KEY) or None,
+            )
         except api.ServiceUnavailable:
-            st.session_state[EXCHANGE_KEY] = {
-                "asked": asked, "reply": "I'm not connected yet. Try again in a moment.",
-                "fresh": True,
-            }
+            st.session_state[WARNING_KEY] = "LOANA is not connected. The list is unchanged."
             return
 
-    reply = turn["reply"]
     cohort = turn.get("cohort")
     if cohort:
         _show_cohort(cohort, turn["filter"])
-        reply += f" {_match_count(cohort['total'], len(cohort['rows']))}"
+    if turn.get("note"):
+        st.session_state[WARNING_KEY] = turn["note"]
+    # Kept for the model, which reads the conversation so far; never drawn.
     messages.append({"role": "user", "content": asked})
-    messages.append({"role": "assistant", "content": reply, "note": turn.get("note", "")})
-    st.session_state[EXCHANGE_KEY] = {
-        "asked": asked, "reply": reply, "note": turn.get("note", ""), "fresh": True,
-    }
+    messages.append({"role": "assistant", "content": turn["reply"]})
 
 
-def _exchange() -> None:
-    """The officer's last request and Loana's answer, under the command bar."""
-    last = st.session_state.get(EXCHANGE_KEY)
-    if not last:
-        return
-    with st.container(key="officer_reply"):
-        with st.chat_message("user"):
-            st.markdown(last["asked"])
-        with st.chat_message("assistant", avatar=str(loana.AVATAR)):
-            _say(last["reply"], fresh=last.pop("fresh", False))
-            if last.get("note"):
-                st.caption(last["note"])
+def _warning() -> None:
+    if st.session_state.get(WARNING_KEY):
+        st.warning(markdown_safe(st.session_state[WARNING_KEY]))
 
 
 def _search_results() -> None:
@@ -845,10 +850,11 @@ def _assistant(customer_id: str) -> None:
 # --- the worklist ------------------------------------------------------------
 
 
-def _show_cohort(page: dict, criteria: dict) -> None:
+def _show_cohort(page: dict, criteria: dict, offset: int = 0) -> None:
     """Make this cohort the worklist, forgetting the previous one's ticks."""
     st.session_state[COHORT_KEY] = page
     st.session_state[COHORT_FILTER_KEY] = criteria
+    st.session_state[OFFSET_KEY] = offset
     st.session_state.pop(JUST_SCORED_KEY, None)
     _clear_ticks()
 
@@ -857,49 +863,42 @@ def _clear_ticks() -> None:
     st.session_state[EDITOR_VERSION_KEY] = st.session_state.get(EDITOR_VERSION_KEY, 0) + 1
 
 
-def _quick_cohort(criteria: dict) -> None:
-    """Button callback: pull a cohort without asking Loana."""
+def _pull_cohort(criteria: dict) -> None:
+    """Pull the cohort for a filter without asking Loana."""
     try:
         _show_cohort(api.cohort(criteria), criteria)
     except api.ServiceUnavailable as exception:
         st.session_state[COHORT_ERROR_KEY] = str(exception)
 
 
-def _chip_label(field: str, value) -> str:
-    return {
-        "min_months_in_arrears": lambda: f"{value}+ months in arrears",
-        "trajectory": lambda: f"Trend: {value}",
-        "min_months_with_no_payment": lambda: f"No payment in {value}+ months",
-        "min_utilisation": lambda: f"Using {value:.0%}+ of limit",
-        "min_credit_limit": lambda: f"Limit at least {money(value)}",
-        "max_credit_limit": lambda: f"Limit at most {money(value)}",
-        "not_scored": lambda: "No officer score yet",
-        "scored_band": lambda: f"Scored {value} risk",
-    }[field]()
+def _turn_page(offset: int) -> None:
+    criteria = st.session_state[COHORT_FILTER_KEY]
+    try:
+        _show_cohort(api.cohort(criteria, offset), criteria, offset)
+    except api.ServiceUnavailable as exception:
+        st.session_state[COHORT_ERROR_KEY] = str(exception)
 
 
-def _chips(criteria: dict) -> None:
-    """The filter behind the worklist, one chip per condition; unticking one drops it."""
-    active = [field for field in CHIP_FIELDS if criteria.get(field) not in (None, False, 0)]
-    if not active:
+def _pager(total: int) -> None:
+    """Previous and Next under the worklist; the filter's limit is the page size."""
+    size = (st.session_state.get(COHORT_FILTER_KEY) or {}).get("limit") or PAGE_SIZE
+    if total <= size:
         return
-    key = f"{CHIPS_KEY}_{st.session_state.get(EDITOR_VERSION_KEY, 0)}"
-    st.pills(
-        "LOANA's filter", active, selection_mode="multi", default=active, key=key,
-        format_func=lambda field: _chip_label(field, criteria[field]),
-        on_change=_drop_chips, args=(key,),
-        help="Click a condition to drop it and widen the group.",
+    offset = st.session_state.get(OFFSET_KEY, 0)
+    previous, where, following = st.columns([1, 3, 1], vertical_alignment="center")
+    previous.button(
+        "← Previous", key="officer_previous_page", width="stretch", disabled=offset == 0,
+        on_click=_turn_page, args=(max(offset - size, 0),),
     )
-
-
-def _drop_chips(key: str) -> None:
-    kept = set(st.session_state.get(key) or [])
-    criteria = {
-        field: value
-        for field, value in st.session_state[COHORT_FILTER_KEY].items()
-        if field not in CHIP_FIELDS or field in kept
-    }
-    _quick_cohort(criteria)
+    where.markdown(
+        f'<div class="worklist-page">Page {offset // size + 1:,} of '
+        f"{(total + size - 1) // size:,}</div>",
+        unsafe_allow_html=True,
+    )
+    following.button(
+        "Next →", key="officer_next_page", width="stretch", disabled=offset + size >= total,
+        on_click=_turn_page, args=(offset + size,),
+    )
 
 
 def _tick_key(customer_id: str) -> str:
@@ -912,7 +911,7 @@ def _tick_all(rows: list[dict], key: str) -> None:
 
 
 def _worklist(officer_email: str, unread: dict[str, int]) -> None:
-    """The cohort Loana or a suggestion pulled in, to tick, predict and open."""
+    """The filtered cohort, to tick, predict and open."""
     st.subheader("Worklist")
     if st.session_state.pop(COHORT_ERROR_KEY, None):
         st.warning("Could not load that cohort. Is the API running?")
@@ -923,12 +922,14 @@ def _worklist(officer_email: str, unread: dict[str, int]) -> None:
         return
 
     _just_scored()
-    _chips(st.session_state.get(COHORT_FILTER_KEY) or {})
     rows = page["rows"]
-    showing = f" Showing {len(rows)} of {page['total']:,}." if rows else ""
+    first = st.session_state.get(OFFSET_KEY, 0) + 1
+    showing = (
+        f" Showing {first:,}–{first + len(rows) - 1:,} of {page['total']:,}." if rows else ""
+    )
     st.caption(f"{markdown_safe(page['description'])}{showing}")
     if not rows:
-        st.info("Nobody matches. Drop a condition above to widen the group.")
+        st.info("Nobody matches. Pick a group above, or ask LOANA for another.")
         return
 
     with st.container(key="officer_worklist"):
@@ -936,6 +937,7 @@ def _worklist(officer_email: str, unread: dict[str, int]) -> None:
             _worklist_header(rows)
         for row in rows:
             _worklist_row(row, unread.get(row["customer_id"], 0))
+    _pager(page["total"])
     chosen = [row for row in rows if st.session_state.get(_tick_key(row["customer_id"]))]
 
     too_many = len(chosen) > MAX_PREDICT

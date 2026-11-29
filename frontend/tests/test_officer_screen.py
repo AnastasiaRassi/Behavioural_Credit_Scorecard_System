@@ -66,7 +66,7 @@ def _requests() -> list[dict]:
     ]
 
 
-def _cohort(criteria: dict) -> dict:
+def _cohort(criteria: dict, offset: int = 0) -> dict:
     return {
         "description": "Customers with 2+ months in arrears, most months in arrears first.",
         "total": 41,
@@ -83,18 +83,19 @@ def _cohort(criteria: dict) -> dict:
 
 
 def _briefing() -> dict:
-    lead = _cohort({})["rows"][0]
     return {
         "text": "Flagged for review, no officer score yet: **41** getting worse and 2+ months behind.",
         "cohorts": [
             {"label": "Getting worse, 2+ months behind",
-             "filter": {"min_months_in_arrears": 2, "trajectory": "deteriorating",
-                        "not_scored": True},
+             "filter": {"conditions": [
+                 {"column": "months_in_arrears", "op": "ge", "value": 2},
+                 {"column": "trajectory", "op": "eq", "value": "deteriorating"},
+             ]},
              "total": 41},
             {"label": "No payment in 3+ months",
-             "filter": {"min_months_with_no_payment": 3, "not_scored": True}, "total": 0},
+             "filter": {"conditions": [{"column": "months_with_no_payment", "op": "ge", "value": 3}]},
+             "total": 0},
         ],
-        "lead": lead,
     }
 
 
@@ -144,10 +145,10 @@ def faked_api(monkeypatch):
         "users": lambda role=None: [],
         "cohort": _cohort,
         "briefing": lambda: _briefing(),
-        "triage": lambda messages, asked_by=None: {
+        "triage": lambda messages, asked_by=None, current_filter=None: {
             "reply": "Customers with 2+ months in arrears, most months in arrears first.",
             "source": "model", "note": "",
-            "filter": {"min_months_in_arrears": 2}, "cohort": _cohort({}),
+            "filter": {"limit": 5}, "cohort": _cohort({}),
         },
         "decisions": decisions,
         "thread": lambda customer_id: [
@@ -212,59 +213,92 @@ def test_landing_opens_with_loanas_briefing_and_one_command_bar(faked_api):
     assert "Worklist" in text and "Triage assistant" in text
     assert "Good " in text
     assert "Customers asking for a human review" not in text
-    assert "No customers pulled in yet" in " ".join(i.value for i in app.info)
-    # The briefing names who to start with and counts each suggestion.
-    assert app.button(key="officer_lead").label == "Open Omar Fares's dashboard →"
-    assert app.button(key="officer_quick_0").label.endswith("· 41")
-    assert app.button(key="officer_quick_1").disabled
+    # The briefing points at the groups, not at one customer.
+    assert "Pick a group below" in text
+    assert "Start with" not in text
+    assert not [button for button in app.button if button.key == "officer_lead"]
+    # The worklist is already filled with the first group.
+    assert app.session_state["officer_cohort"]["total"] == 41
+    assert app.session_state["officer_cohort_filter"] == _briefing()["cohorts"][0]["filter"]
     assert _customer_chat(app) == []
 
 
-def test_the_lead_opens_their_dashboard(faked_api):
-    app = _start()
-    app.button(key="officer_lead").click().run()
-
-    assert app.session_state["officer_customer_id"] == "id-222"
-
-
-def test_a_suggestion_fills_the_worklist_with_its_filter_as_chips(faked_api):
-    app = _start()
-    app.button(key="officer_quick_0").click().run()
-
-    assert not app.exception
-    page = app.session_state["officer_cohort"]
-    assert page["total"] == 41 and page["rows"][0]["account_number"] == "222"
-    assert "Showing 1 of 41" in " ".join(c.value for c in app.caption)
-    assert app.button(key="officer_predict_selected").disabled
-    chips = app.button_group[0]
-    assert set(chips.value) == {"min_months_in_arrears", "trajectory", "not_scored"}
-
-
-def test_dropping_a_chip_widens_the_filter(faked_api, monkeypatch):
+def test_a_count_tile_pulls_its_group(faked_api, monkeypatch):
     asked = []
     monkeypatch.setattr(api, "cohort", lambda criteria: asked.append(criteria) or _cohort(criteria))
     app = _start()
-    app.button(key="officer_quick_0").click().run()
-    app.button_group[0].set_value(["min_months_in_arrears", "not_scored"]).run()
+
+    assert app.button(key="officer_tile_0").label.endswith("Getting worse, 2+ months behind")
+    assert app.button(key="officer_tile_1").disabled
+    assert "Waiting for a review" in app.button(key="officer_tile_waiting").label
+    app.button(key="officer_tile_0").click().run()
 
     assert not app.exception
-    assert "trajectory" not in asked[-1]
-    assert asked[-1]["min_months_in_arrears"] == 2
+    assert asked[-1] == _briefing()["cohorts"][0]["filter"]
 
 
-def test_asking_loana_fills_the_worklist_and_says_how_many_match(faked_api):
+def test_loana_is_sent_the_filter_on_screen(faked_api, monkeypatch):
+    sent = []
+    fake = api.triage
+
+    def triage(messages, asked_by=None, current_filter=None):
+        sent.append(current_filter)
+        return fake(messages)
+
+    monkeypatch.setattr(api, "triage", triage)
+    app = _start()
+    _command(app, "only those using 90% of their limit")
+
+    assert sent[-1] == _briefing()["cohorts"][0]["filter"]
+    # Her answer replaces it.
+    assert app.session_state["officer_cohort_filter"] == {"limit": 5}
+
+
+def test_asking_loana_fills_the_worklist_without_a_written_reply(faked_api):
     app = _start()
     _command(app, "2+ months behind")
 
     assert not app.exception
     assert app.session_state["officer_cohort"]["total"] == 41
-    reply = app.session_state["officer_triage_chat"][-1]["content"]
-    assert "41 match" in reply and "first 1" in reply
+    assert not app.chat_message
+    assert not app.warning
+
+
+def test_the_prompt_stays_in_the_bar_after_searching(faked_api, monkeypatch):
+    sent = []
+    fake = api.triage
+    monkeypatch.setattr(
+        api, "triage", lambda messages, **kwargs: sent.append(messages) or fake(messages)
+    )
+    app = _start()
+    _command(app, "2+ months behind")
+
+    assert not app.exception
+    assert app.chat_input(key="officer_command").proto.value == "2+ months behind"
+    # Kept for editing, not sent again.
+    app.run()
+    assert len(sent) == 1
+
+
+def test_the_worklist_pages_through_every_match(faked_api, monkeypatch):
+    asked = []
+    monkeypatch.setattr(
+        api, "cohort",
+        lambda criteria, offset=0: asked.append(offset) or _cohort(criteria),
+    )
+    app = _start()
+    assert app.button(key="officer_previous_page").disabled
+    app.button(key="officer_next_page").click().run()
+
+    assert not app.exception
+    assert asked[-1] == 10
+    assert "Page 2 of 5" in _text(app)
+    app.button(key="officer_previous_page").click().run()
+    assert asked[-1] == 0
 
 
 def test_every_row_opens_the_user_dashboard(faked_api):
     app = _start()
-    app.button(key="officer_quick_0").click().run()
     button = app.button(key="officer_open_id-222")
 
     assert button.label == "View user dashboard →"
@@ -274,7 +308,6 @@ def test_every_row_opens_the_user_dashboard(faked_api):
 
 def test_ticking_a_row_enables_predict_selected(faked_api):
     app = _start()
-    app.button(key="officer_quick_0").click().run()
     tick = next(box for box in app.checkbox if box.key.endswith("_id-222"))
     tick.check().run()
 
@@ -284,7 +317,6 @@ def test_ticking_a_row_enables_predict_selected(faked_api):
 
 def test_a_just_scored_customer_opens_their_analysis_and_the_worklist_survives(faked_api):
     app = _start()
-    app.button(key="officer_quick_0").click().run()
     app.session_state["officer_just_scored"] = [
         {"customer_id": "id-222", "label": "Omar Fares · 222", "risk_band": "High",
          "flagged": True}

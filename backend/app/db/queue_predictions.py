@@ -28,7 +28,7 @@ from sqlalchemy.orm import Session
 
 from app.db.customer_registry import find_by_account_number
 from app.db.exceptions import CustomerNotIngested, QueueIdMismatch
-from app.db.models import Customer, ModelVersion, MonthlyStatement, Prediction
+from app.db.models import Customer, ModelVersion, MonthlyStatement, Prediction, User
 from app.ml.explainability import MONTHS_OBSERVED
 
 
@@ -112,6 +112,16 @@ def latest_band_by_account(session: Session) -> dict[str, str]:
     ):
         latest.setdefault(account_number, band)
     return latest
+
+
+def name_by_account(session: Session) -> dict[str, str]:
+    """Every customer's name, keyed by account number."""
+    return dict(
+        session.execute(
+            select(Customer.account_number, User.display_name)
+            .join(User, User.id == Customer.user_id)
+        ).all()
+    )
 
 
 def scored_account_numbers(session: Session) -> set[str]:

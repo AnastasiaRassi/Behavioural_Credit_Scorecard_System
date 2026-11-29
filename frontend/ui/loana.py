@@ -106,7 +106,7 @@ def _resize_handle() -> None:
     script = json.dumps(RESIZE_SCRIPT.read_text(encoding="utf-8"))
     with st.container(key=RESIZE_KEY):
         st.markdown(
-            '<div class="loana-resize" title="Drag to resize, double-click to reset">↖</div>',
+            '<div class="loana-resize" title="Drag to resize, double-click to reset" aria-label="Resize"></div>',
             unsafe_allow_html=True,
         )
         components.html(

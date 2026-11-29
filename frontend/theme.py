@@ -137,26 +137,26 @@ html, body, [data-testid="stApp"], .ct-banner,
 }}
 .st-key-loana_resize {{
     position: absolute;
-    top: 4px;
-    left: 4px;
+    top: 8px;
+    left: 8px;
     z-index: 2;
-    width: 24px !important;
-    height: 24px;
-    overflow: hidden;
+    width: 28px !important;
+    height: 28px;
 }}
+/* A two-headed diagonal arrow, drawn rather than typed so every font matches. */
 .loana-resize {{
-    width: 24px;
-    height: 24px;
-    line-height: 24px;
-    text-align: center;
-    border-radius: 50%;
-    background: rgba(255, 255, 255, 0.85);
-    color: {LOANA_INK};
-    font-weight: 700;
+    box-sizing: border-box;
+    width: 28px;
+    height: 28px;
+    border-radius: 9px;
+    background: #FFFFFF url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23047857' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12V6h6M6 6l12 12M18 12v6h-6'/%3E%3C/svg%3E") center / 16px no-repeat;
+    box-shadow: 0 2px 6px rgba(7, 59, 45, 0.18);
+    transition: box-shadow 0.15s ease;
     cursor: nwse-resize;
     user-select: none;
     touch-action: none;
 }}
+.loana-resize:hover {{ box-shadow: 0 0 12px rgba(0, 230, 153, 0.9); }}
 .st-key-loana_panel > * {{ flex-shrink: 0; }}
 /* The messages scroll inside the card; everything under them (presets, input)
    keeps its place at the bottom. */
@@ -224,15 +224,13 @@ html, body, [data-testid="stApp"], .ct-banner,
     color: {MUTED};
     text-align: left;
 }}
-.st-key-loana_panel button,
-.st-key-officer_briefing button {{
+.st-key-loana_panel button {{
     background: #FFFFFF;
     border: none;
     color: {LOANA_INK};
     border-radius: 999px;
 }}
-.st-key-loana_panel button:hover,
-.st-key-officer_briefing button:hover {{ background: #E9FFF7; color: {LOANA_INK}; }}
+.st-key-loana_panel button:hover {{ background: #E9FFF7; color: {LOANA_INK}; }}
 
 /* Cardholder status banner (views/cardholder.py): the tone follows the risk. */
 div.account-alert {{
@@ -546,29 +544,38 @@ hr {{ border-color: {GRID} !important; opacity: 1; }}
 }}
 [data-testid="stMainBlockContainer"] hr {{ margin: 1.75rem 0; }}
 
-/* Officer landing: Loana's briefing leads the page as her emerald card. */
+/* Officer landing: Loana's one-row greeting on her emerald card. */
 .st-key-officer_briefing {{
     background: linear-gradient(135deg, {LOANA} 0%, #19D3A2 55%, #4FD8C9 100%);
-    border-radius: 22px;
-    padding: 1.4rem 1.6rem 1.2rem;
-    box-shadow: 0 16px 44px rgba(7, 59, 45, 0.28);
+    border-radius: 18px;
+    padding: 0.6rem 1.2rem;
+    box-shadow: 0 10px 28px rgba(7, 59, 45, 0.22);
 }}
-.st-key-officer_briefing .loana-head img {{ width: 64px; height: 64px; }}
-.st-key-officer_briefing .loana-head {{ padding-bottom: 0.4rem; }}
-.st-key-officer_briefing h3 {{ color: #0F172A; padding: 0.2rem 0 0.1rem; }}
-.st-key-officer_briefing p {{ font-size: 1.05rem; line-height: 1.6; max-width: 62rem; }}
-.st-key-officer_briefing strong {{ color: #04261C; }}
-.st-key-officer_suggestions {{ gap: 0.5rem; padding-top: 0.4rem; }}
-.st-key-officer_briefing button {{
-    box-shadow: 0 2px 8px rgba(7, 59, 45, 0.15);
-    padding: 0.35rem 1rem;
+.st-key-officer_briefing .loana-head img {{ width: 44px; height: 44px; }}
+.st-key-officer_briefing .loana-head {{ padding: 0; }}
+.st-key-officer_briefing [data-testid="stMarkdownContainer"] {{ margin-bottom: 0; }}
+.st-key-officer_briefing p {{ margin: 0; line-height: 1.45; }}
+
+/* Count tiles: large wording, small count, white with a green glow on hover. */
+.st-key-officer_tiles button {{
+    height: 100%;
+    min-height: 5.4rem;
+    background: #FFFFFF;
+    border: 1px solid {GRID};
+    border-radius: 14px;
+    transition: box-shadow 0.15s ease, border-color 0.15s ease;
 }}
-.st-key-officer_briefing button[kind="primary"] {{
-    background: #0F172A;
-    color: #FFFFFF;
+.st-key-officer_tiles button p {{ font-size: 1.15rem; font-weight: 700; color: #0F172A; }}
+.st-key-officer_tiles button p span {{ font-size: 0.85rem !important; font-weight: 600; color: {MUTED}; }}
+.st-key-officer_tiles button:hover:enabled,
+.st-key-officer_tiles button:focus-visible,
+.st-key-officer_tiles button:active:enabled {{
+    background: #FFFFFF;
+    color: #0F172A;
+    border-color: {PAID};
+    box-shadow: 0 0 12px rgba(0, 230, 153, 0.45);
 }}
-.st-key-officer_briefing button[kind="primary"] p {{ color: #FFFFFF; }}
-.st-key-officer_briefing button[kind="primary"]:hover {{ background: #1E293B; color: #FFFFFF; }}
+.st-key-officer_tiles button[kind="primary"] {{ background: #FFFFFF; border: 2px solid {PAID}; }}
 
 /* One command bar for search and Loana: the biggest input on the page. */
 .st-key-officer_command_bar {{ margin-top: 0.6rem; }}
@@ -584,11 +591,6 @@ hr {{ border-color: {GRID} !important; opacity: 1; }}
     box-shadow: 0 0 0 4px rgba(0, 197, 136, 0.18), 0 6px 24px rgba(15, 23, 42, 0.08);
 }}
 .st-key-officer_command_bar textarea {{ font-size: 1.05rem; }}
-.st-key-officer_reply [data-testid="stChatMessage"] {{
-    background: rgba(255, 255, 255, 0.85);
-    border-radius: 14px;
-    padding: 0.7rem 1rem;
-}}
 .st-key-officer_matches {{ gap: 0.5rem; }}
 
 /* The worklist as a card of rows, styled like the statement table
@@ -615,6 +617,7 @@ hr {{ border-color: {GRID} !important; opacity: 1; }}
     overflow: hidden;
     text-overflow: ellipsis;
 }}
+.worklist-page {{ text-align: center; font-weight: 600; color: {MUTED}; }}
 .st-key-worklist_head {{ padding: 0.7rem 1rem; background: #F8FAFC; }}
 .worklist-heading {{
     font-size: 0.78rem;

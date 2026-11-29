@@ -9,6 +9,7 @@ import pytest
 
 from app.ai import llm_client, triage_assistant
 from app.ml import worklist
+from app.schemas.worklist import TriageFilter
 from tests.test_api import (  # noqa: F401  (fixture imports)
     OFFICER_EMAIL,
     api_session,
@@ -36,6 +37,15 @@ def _ask(text="customers 3 months behind and getting worse"):
     return [{"role": "user", "content": text}]
 
 
+def _where(column, op, value):
+    return {"column": column, "op": op, "value": value}
+
+
+BEHIND_AND_WORSE = {"conditions": [
+    _where("months_in_arrears", "ge", 3), _where("trajectory", "eq", "deteriorating"),
+]}
+
+
 # --- the filter ---------------------------------------------------------------
 
 
@@ -45,70 +55,116 @@ def test_a_cohort_row_carries_no_score(rows):
 
 
 def test_the_filter_selects_only_matching_customers(rows):
-    chosen = worklist.select_cohort(
-        rows, {"min_months_in_arrears": 2, "trajectory": "deteriorating"}, set()
-    )
+    chosen = worklist.select_cohort(rows, BEHIND_AND_WORSE)
     assert chosen
-    assert all(r["months_in_arrears"] >= 2 and r["trajectory"] == "deteriorating" for r in chosen)
+    assert all(r["months_in_arrears"] >= 3 and r["trajectory"] == "deteriorating" for r in chosen)
+
+
+def test_a_range_either_and_an_ascending_sort(rows):
+    chosen = worklist.select_cohort(rows, {
+        "conditions": [_where("months_in_arrears", "ge", 2), _where("months_in_arrears", "le", 4)],
+        "either": [_where("current_balance", "lt", 10_000), _where("utilisation_now", "ge", 0.9)],
+        "sort_by": "current_balance", "descending": False,
+    })
+    assert chosen
+    assert all(2 <= r["months_in_arrears"] <= 4 for r in chosen)
+    assert all(r["current_balance"] < 10_000 or r["utilisation_now"] >= 0.9 for r in chosen)
+    balances = [r["current_balance"] for r in chosen]
+    assert balances == sorted(balances)
+
+
+def test_names_are_matched_without_regard_to_case(rows):
+    first, second = rows[0]["account_number"], rows[1]["account_number"]
+    names = {first: "Sara Haddad", second: "Omar Fares"}
+    chosen = worklist.select_cohort(
+        rows, {"conditions": [_where("full_name", "starts_with", "s")]}, names=names
+    )
+    assert [r["account_number"] for r in chosen] == [first]
 
 
 def test_not_scored_leaves_out_scored_accounts(rows):
-    everyone = worklist.select_cohort(rows, {}, set())
+    everyone = worklist.select_cohort(rows, {})
     first = everyone[0]["account_number"]
-    unscored = worklist.select_cohort(rows, {"not_scored": True}, {first})
+    unscored = worklist.select_cohort(
+        rows, {"conditions": [_where("risk_band", "eq", None)]}, {first: "High"}
+    )
     assert first not in {r["account_number"] for r in unscored}
     assert len(unscored) == len(everyone) - 1
 
 
 def test_the_same_filter_lists_the_same_people_in_the_same_order(rows):
-    criteria = {"min_months_with_no_payment": 3, "sort_by": "current_balance"}
-    assert worklist.select_cohort(rows, criteria, set()) == worklist.select_cohort(
-        rows, criteria, set()
-    )
+    criteria = {
+        "conditions": [_where("months_with_no_payment", "ge", 3)], "sort_by": "current_balance",
+    }
+    assert worklist.select_cohort(rows, criteria) == worklist.select_cohort(rows, criteria)
 
 
 def test_the_description_is_written_from_the_filter():
-    text = worklist.describe_cohort(
-        {"min_months_in_arrears": 3, "trajectory": "deteriorating", "not_scored": True}
-    )
+    text = worklist.describe_cohort({
+        "conditions": [*BEHIND_AND_WORSE["conditions"], _where("risk_band", "eq", None)],
+        "either": [_where("current_balance", "lt", 31_830), _where("utilisation_now", "ge", 0.9)],
+        "sort_by": "full_name", "descending": False,
+    })
     assert text == (
-        "Customers with 3+ months in arrears, arrears deteriorating, not scored yet, "
-        "most months in arrears first."
+        "Customers with months behind at least 3, trend is deteriorating, not scored yet, "
+        "balance under US$1,000 or limit used at least 90%, sorted by name, A to Z."
     )
 
 
 # --- Loana's output -----------------------------------------------------------
 
 
+def _answers(monkeypatch, criteria):
+    sent = json.dumps({"filter": criteria})
+    monkeypatch.setattr(llm_client, "chat", lambda m: _llm(sent))
+
+
 def test_a_valid_filter_becomes_the_reply(monkeypatch):
-    sent = {"filter": {"min_months_in_arrears": 3, "trajectory": "deteriorating"}}
-    monkeypatch.setattr(llm_client, "chat", lambda m: _llm(json.dumps(sent)))
+    _answers(monkeypatch, BEHIND_AND_WORSE)
 
     turn = triage_assistant.interpret(_ask())
 
-    assert turn.source == "model"
-    assert turn.filter.min_months_in_arrears == 3
+    assert (turn.source, turn.note) == ("model", "")
+    assert [c.value for c in turn.filter.conditions] == [3, "deteriorating"]
     # The LLM's own words never reach the officer.
     assert turn.reply == worklist.describe_cohort(turn.filter.model_dump())
 
 
 def test_six_months_unpaid_is_read_as_five(monkeypatch):
-    sent = {"filter": {"min_months_with_no_payment": 6}}
-    monkeypatch.setattr(llm_client, "chat", lambda m: _llm(json.dumps(sent)))
+    _answers(monkeypatch, {"conditions": [_where("months_with_no_payment", "ge", 6)]})
 
     turn = triage_assistant.interpret(_ask("no payment in 6 months"))
 
-    assert turn.filter.min_months_with_no_payment == 5
+    assert turn.filter.conditions[0].value == 5
     assert turn.note == ""
+
+
+def test_amounts_are_asked_in_us_dollars_and_filtered_in_twd(monkeypatch):
+    prompts = []
+    sent = json.dumps({"filter": {
+        "either": [_where("credit_limit", "le", 2000)], "limit": 9000,
+    }})
+    monkeypatch.setattr(llm_client, "chat", lambda m: prompts.append(m) or _llm(sent))
+
+    turn = triage_assistant.interpret(
+        _ask("limit under US$2,000"),
+        TriageFilter(conditions=[_where("current_balance", "gt", 31_830)]),
+    )
+
+    assert turn.filter.either[0].value == pytest.approx(63_660)
+    assert "credit limit at most US$2,000" in turn.reply
+    # The model is shown the filter on screen in US$ too, and a huge count is capped.
+    assert '"value": 1000' in prompts[0][0]["content"]
+    assert turn.filter.limit == 500
 
 
 def test_prose_around_the_json_is_ignored(monkeypatch):
     monkeypatch.setattr(
         llm_client, "chat",
-        lambda m: _llm('Sure! 42 customers match: {"filter": {"min_months_in_arrears": 2}}'),
+        lambda m: _llm('Sure! 42 customers match: {"filter": {"limit": 3}}'),
     )
     turn = triage_assistant.interpret(_ask())
-    assert turn.filter.min_months_in_arrears == 2 and "42" not in turn.reply
+    assert turn.filter.limit == 3 and "42" not in turn.reply
 
 
 @pytest.mark.parametrize(
@@ -117,7 +173,14 @@ def test_prose_around_the_json_is_ignored(monkeypatch):
         ("I think you want the risky ones.", "triage_not_json"),
         ('{"customers": [1, 2]}', "triage_wrong_shape"),
         ('{"filter": {"probability": 0.9}}', "triage_invalid_filter"),
-        ('{"filter": {"min_months_in_arrears": 12}}', "triage_invalid_filter"),
+        (
+            '{"filter": {"conditions": [{"column": "probability", "op": "ge", "value": 0.9}]}}',
+            "triage_invalid_filter",
+        ),
+        (
+            '{"filter": {"conditions": [{"column": "trajectory", "op": "eq", "value": "bad"}]}}',
+            "triage_invalid_filter",
+        ),
     ],
 )
 def test_anything_but_a_valid_filter_falls_back(monkeypatch, text, reason):
@@ -132,53 +195,39 @@ def test_without_a_model_the_template_answers(monkeypatch):
     assert turn.source == "template" and turn.note and turn.filter is None
 
 
-def test_an_off_topic_request_gets_no_cohort(monkeypatch):
+def test_a_request_that_cannot_be_filtered_is_warned_about(monkeypatch):
     monkeypatch.setattr(llm_client, "chat", lambda m: _llm('{"filter": null}'))
     turn = triage_assistant.interpret(_ask("approve this loan"))
     assert (turn.source, turn.filter) == ("model", None)
+    assert turn.note == triage_assistant.NOT_APPLIED
 
 
-def test_scored_band_keeps_only_that_latest_band(rows):
+def test_the_officer_score_keeps_only_that_latest_band(rows):
     first, second = rows[0]["account_number"], rows[1]["account_number"]
-    bands = {first: "Low", second: "High"}
-    chosen = worklist.select_cohort(rows, {"scored_band": "Low"}, set(bands), bands)
+    criteria = {"conditions": [_where("risk_band", "eq", "Low")]}
+    chosen = worklist.select_cohort(rows, criteria, {first: "Low", second: "High"})
     assert [r["account_number"] for r in chosen] == [first]
-    assert "a Low risk score from an officer" in worklist.describe_cohort({"scored_band": "Low"})
-
-
-def test_low_risk_becomes_a_band_filter(monkeypatch):
-    sent = {"filter": {"scored_band": "Low"}}
-    monkeypatch.setattr(llm_client, "chat", lambda m: _llm(json.dumps(sent)))
-    turn = triage_assistant.interpret(_ask("show me low risk users"))
-    assert turn.filter.scored_band == "Low"
-    assert turn.llm_model == "test-model" and turn.latency_ms == 5
+    assert "officer score is Low" in worklist.describe_cohort(criteria)
 
 
 # --- the briefing -------------------------------------------------------------
 
 
 def test_the_briefing_counts_each_quick_cohort(rows):
-    cohorts, lead = worklist.briefing(rows, set())
+    cohorts = worklist.briefing(rows, set())
     for cohort, (label, criteria) in zip(cohorts, worklist.QUICK_COHORTS):
         assert cohort["label"] == label
-        assert cohort["total"] == len(worklist.select_cohort(rows, criteria, set()))
-    if lead:
-        worse = worklist.select_cohort(rows, worklist.QUICK_COHORTS[0][1], set())
-        assert lead["current_balance"] == max(r["current_balance"] for r in worse)
+        assert cohort["total"] == len(worklist.select_cohort(rows, criteria))
 
 
 def test_the_briefing_text_is_written_from_the_counts():
-    cohorts = [{"total": 14}, {"total": 0}, {"total": 40}]
-    lead = {"full_name": "Hiro Williams", "account_number": "20164",
-            "months_in_arrears": 4, "current_balance": 20235.0}
-    text = worklist.describe_briefing(cohorts, lead)
+    text = worklist.describe_briefing([{"total": 14}, {"total": 0}, {"total": 40}])
     assert "**14** getting worse" in text and "**40** using 90%+" in text
     assert "no payment" not in text
-    assert "**Hiro Williams** (account 20164)" in text and "20,235" in text
 
 
 def test_an_empty_briefing_says_nothing_is_flagged():
-    text = worklist.describe_briefing([{"total": 0}] * 3, None)
+    text = worklist.describe_briefing([{"total": 0}] * 3)
     assert text.startswith("Nothing is flagged for review")
 
 
@@ -192,27 +241,33 @@ def _cohort_or_skip(response):
     return response.json()
 
 
+def test_the_cohort_endpoint_pages_without_repeating_anyone(client):
+    first = _cohort_or_skip(client.post("/officer/cohort", json={"limit": 5}))
+    second = _cohort_or_skip(client.post("/officer/cohort?offset=5", json={"limit": 5}))
+    ids = [row["customer_id"] for row in first["rows"] + second["rows"]]
+    assert len(set(ids)) == 10 and first["total"] == second["total"]
+
+
 def test_the_cohort_endpoint_respects_the_limit(client):
     body = _cohort_or_skip(
-        client.post("/officer/cohort", json={"min_months_in_arrears": 2, "limit": 5})
+        client.post("/officer/cohort", json={"conditions": [_where("months_in_arrears", "ge", 2)], "limit": 5})
     )
     assert len(body["rows"]) <= 5 <= body["total"]
     assert all(r["months_in_arrears"] >= 2 for r in body["rows"])
     assert all("probability" not in r for r in body["rows"])
 
 
-def test_the_briefing_endpoint_names_a_lead_with_a_customer_id(client):
+def test_the_briefing_endpoint_names_no_single_customer(client):
     body = _cohort_or_skip(client.get("/officer/briefing"))
     assert len(body["cohorts"]) == len(worklist.QUICK_COHORTS)
-    if body["lead"]:
-        assert body["lead"]["customer_id"] and body["lead"]["full_name"] in body["text"]
+    assert "lead" not in body
     assert "probability" not in str(body)
 
 
 def test_triage_turns_are_logged_with_the_officer(client, api_session, monkeypatch):
     from app.db.models import TriageTurn, User
 
-    sent = {"filter": {"min_months_in_arrears": 2, "limit": 3}}
+    sent = {"filter": {"conditions": [_where("months_in_arrears", "ge", 2)], "limit": 3}}
     monkeypatch.setattr(llm_client, "chat", lambda m: _llm(json.dumps(sent)))
     officer = api_session.query(User).filter_by(email=OFFICER_EMAIL).one_or_none()
     if officer is None:
@@ -225,7 +280,7 @@ def test_triage_turns_are_logged_with_the_officer(client, api_session, monkeypat
     logged = api_session.query(TriageTurn).order_by(TriageTurn.created_at.desc()).first()
     assert logged.user_message == "2+ months behind"
     assert logged.officer_id == officer.id
-    assert logged.filter["min_months_in_arrears"] == 2
+    assert logged.filter["conditions"][0]["value"] == 2
     assert logged.matched == body["cohort"]["total"]
     assert (logged.source, logged.llm_model) == ("model", "test-model")
 
@@ -268,7 +323,7 @@ def test_the_cohort_endpoint_rejects_unknown_fields(client):
 
 
 def test_triage_returns_a_cohort(client, monkeypatch):
-    sent = {"filter": {"min_months_in_arrears": 2, "limit": 3}}
+    sent = {"filter": {"conditions": [_where("months_in_arrears", "ge", 2)], "limit": 3}}
     monkeypatch.setattr(llm_client, "chat", lambda m: _llm(json.dumps(sent)))
 
     body = _cohort_or_skip(client.post("/officer/triage", json={"messages": _ask()}))
@@ -318,3 +373,18 @@ def test_a_live_row_matches_the_precomputed_queue_row():
     assert abs(live["probability"] - queued["probability"]) < 1e-6
     assert live["risk_band"] == queued["risk_band"]
     assert [r["feature"] for r in live["reasons"]] == [r["feature"] for r in queued["reasons"]]
+
+
+def test_the_filter_on_screen_is_part_of_the_prompt(monkeypatch):
+    prompts = []
+
+    def chat(messages):
+        prompts.append(messages[0]["content"])
+        return _llm()
+
+    monkeypatch.setattr(llm_client, "chat", chat)
+    triage_assistant.interpret(_ask(), TriageFilter(conditions=[_where("trajectory", "eq", "deteriorating")]))
+    triage_assistant.interpret(_ask(), TriageFilter())
+
+    assert '"value": "deteriorating"' in prompts[0]
+    assert prompts[1] == triage_assistant.SYSTEM_PROMPT
