@@ -42,7 +42,7 @@ def _verdict(audit: dict) -> None:
         failing = [name for name, v in audit.items() if not v["passes_four_fifths"]]
         st.error(
             f"**{total - passed} OF {total} ATTRIBUTES FAIL THE FOUR-FIFTHS RULE**\n\n"
-            f"Below {api.FOUR_FIFTHS:.2f}: {', '.join(failing)}."
+            f"Below {api.four_fifths():.2f}: {', '.join(failing)}."
         )
     thought("fairness_verdict")
 
@@ -84,12 +84,12 @@ def _disparate_impact(audit: dict) -> None:
         )
     )
     line = (
-        alt.Chart(pd.DataFrame({"threshold": [api.FOUR_FIFTHS]}))
+        alt.Chart(pd.DataFrame({"threshold": [api.four_fifths()]}))
         .mark_rule(strokeDash=[6, 4], color=theme.HIGH)
         .encode(x="threshold:Q")
     )
     st.altair_chart((bars + line).properties(height=240), width="stretch", theme=None)
-    st.caption(f"The dashed line is the {api.FOUR_FIFTHS:.2f} four-fifths threshold.")
+    st.caption(f"The dashed line is the {api.four_fifths():.2f} four-fifths threshold.")
 
     st.dataframe(
         pd.DataFrame(

@@ -21,7 +21,7 @@ from ui import auth_style
 PRODUCT_NAME = "CrediTrait"
 
 # What a failure says. Never a status code, a URL or a body: those go to the log
-# in api.py, because nothing here is a problem the person reading it can fix.
+# in the api package, because nothing here is a problem the person reading it can fix.
 EMPTY_EMAIL = "Enter your email."
 EMPTY_PASSWORD = "Enter your password."
 # One message whichever half was wrong: naming it would tell someone which
