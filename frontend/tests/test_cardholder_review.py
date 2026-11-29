@@ -198,3 +198,4 @@ def test_an_unpredicted_account_shows_no_notice_and_no_button(faked_api, monkeyp
 
     assert "No prediction yet" not in " ".join(m.value for m in app.markdown)
     assert not [b for b in app.button if b.key == "get_prediction"]
+    assert [b for b in app.button if b.key == "loana_close"]  # the chat card is there

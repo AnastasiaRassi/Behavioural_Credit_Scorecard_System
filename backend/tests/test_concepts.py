@@ -60,8 +60,9 @@ def test_payment_amounts_are_not_read_as_underpaying():
                PAY_AMT5=0, PAY_AMT6=0)
     reasons = _reasons(row, {"bill_mean": 0.2, "pay_amt_mean": 0.2})
     size = reasons["account_size"].description
-    assert "mostly inactive" in size and "paid" not in size and "average payment" not in size
-    assert "less active accounts miss payments more often" in size
+    assert "balance in 2 of the last 6 months" in size
+    assert "paid" not in size and "average payment" not in size
+    assert "inactive" not in size and "miss payments" not in size
     assert "cleared the one bill due" in reasons["share_paid"].description
 
 

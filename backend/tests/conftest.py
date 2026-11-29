@@ -107,5 +107,5 @@ def no_network_llm(monkeypatch):
         llm_client, "chat",
         lambda messages: llm_client.LlmCall(None, "test-model", 0, failure="llm_unreachable"),
     )
-    # An opening cached by one test would hide the LLM from the next.
-    assistant._opening_memo.clear()
+    # A reply cached by one test would hide the LLM from the next.
+    assistant._memo.clear()

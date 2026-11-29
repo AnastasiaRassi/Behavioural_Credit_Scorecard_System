@@ -209,6 +209,8 @@ def _result(result: dict) -> None:
         )
 
     st.caption(
+        "Every effect is measured against the average customer, who includes late "
+        "payers: ▼ means safer than average, not safe in absolute terms. "
         "Effects are in log-odds and sum to the model's raw score, which "
         "calibration maps to the probability above. Ordering and relative sizes "
         "are exact; only the final percentage comes from calibration."

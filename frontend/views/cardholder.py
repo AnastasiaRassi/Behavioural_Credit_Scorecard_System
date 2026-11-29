@@ -118,8 +118,8 @@ def render(
         return
     if not account.get("predicted", True):
         _unpredicted_dashboard(token, customer_id, account)
-        return
-    _dashboard(account)
+    else:
+        _dashboard(account)
     loana.dock(lambda: _copilot(token, customer_id))
 
 

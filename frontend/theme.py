@@ -109,8 +109,10 @@ html, body, [data-testid="stApp"], .ct-banner,
     bottom: 1.5rem;
     z-index: 1000;
     /* The variables are set by the resize arrow (ui/loana_resize.js). */
-    width: min(var(--loana-w, 460px), calc(100vw - 3rem));
-    height: min(var(--loana-h, 760px), calc(100vh - 3rem));
+    /* The caps keep the arrow clear of the menu drawer (ui/drawer.css) on the left
+       and the 84px page header on top; either one would cover it. */
+    width: min(var(--loana-w, 460px), max(340px, calc(100vw - 1.5rem - 350px)), calc(100vw - 3rem));
+    height: min(var(--loana-h, 760px), calc(100vh - 84px - 2.25rem));
     gap: 0.6rem;
     padding: 1.1rem;
     overflow-y: auto;

@@ -164,6 +164,10 @@ def describe(feature: str, value: float) -> str:
     if feature.startswith("PAY_") and not feature.startswith("PAY_AMT"):
         month = feature.split("_")[1]
         status = describe_pay_status(value)
+        # Revolving only looks protective next to an average that includes late payers;
+        # say what it is so the wording never reads as "carrying a balance is good".
+        if value == 0:
+            status += " (part of the bill carried over, not paid in full)"
         if month == "1":
             return f"Last month: {status}"
         return f"Month {month}: {status}"
@@ -292,7 +296,6 @@ _CONCEPT_OF = {
 NEGLIGIBLE_CONCEPT = 0.02
 CLEARED_SHARE = 0.99  # a payment within 1% of the bill counts as clearing it
 AT_LIMIT_SHARE = 0.95
-INACTIVE_MONTHS = 2  # a balance in this many of six months or fewer reads as inactive
 UNUSED_SHARE = 0.05  # peak use below this reads as a card that has barely been used
 # Attributed to the model, not the population: we can say what it weighs, not why.
 COUNTED_AGAINST = "which this model counts against the account"
@@ -393,13 +396,8 @@ def _account_size(row: pd.Series, raises: bool, effects: dict[str, float]) -> st
     active = sum(row[f"BILL_AMT{i}"] > 0 for i in range(1, 7))
     if active == 0:
         return "no balance on the card in the last 6 months"
-    text = (f"bills averaged {money(row['bill_mean'])} a month, "
+    return (f"bills averaged {money(row['bill_mean'])} a month, "
             f"with a balance in {active} of the last 6 months")
-    if active <= INACTIVE_MONTHS:
-        text = f"a small, mostly inactive account: {text}"
-    why = ("smaller, less active accounts miss payments more often" if raises
-           else "larger, active accounts miss payments less often")
-    return f"{text} ({why})"
 
 
 def _recent_direction(row: pd.Series, raises: bool, effects: dict[str, float]) -> str:

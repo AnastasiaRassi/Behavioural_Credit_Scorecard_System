@@ -24,6 +24,9 @@ class QueueRow(BaseModel):
     last_payment: float | None
     months_in_arrears: int
     reasons: list[QueueReason]
+    model_band: str | None = Field(default=None, description="Band before the consistency guard")
+    guard_flags: list[str] = Field(default_factory=list)
+    needs_review: bool = False
 
 
 class MonthEntry(BaseModel):
@@ -91,6 +94,9 @@ class CustomerDetail(BaseModel):
     history: list[MonthEntry]
     highlights: Highlights
     reasons: list["QueueReason"]
+    model_band: str | None = Field(default=None, description="Band before the consistency guard")
+    guard_flags: list[str] = Field(default_factory=list)
+    needs_review: bool = False
     latest_prediction: dict | None = Field(
         default=None,
         description="Most recent score an officer ran, or None if never run",

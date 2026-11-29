@@ -15,6 +15,9 @@ other strategies and generic contact routes judged by a second model call); a ca
 number, email or phone number in it is also discarded. A failed check, or any model failure, is replaced by a template
 answer from the same sheet, so the chat always answers.
 
+A repeated question gets the same model answer while the account's facts, the scoring
+model and the prompt are unchanged. Follow-ups are always generated afresh.
+
 The sheet is built from `worklist.cardholder_view`, the reduced view, so the
 probability cannot reach it: the cardholder is told a band, never a number.
 """
@@ -24,7 +27,7 @@ import json
 import logging
 import re
 from collections import OrderedDict
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from typing import Callable, Mapping, Sequence
 
 from app.ai import guardrails, llm_client
@@ -50,7 +53,7 @@ logger = logging.getLogger(__name__)
 
 # Recorded with every reply. Bump it whenever SYSTEM_PROMPT changes, so logged
 # answers can be compared before and after.
-PROMPT_VERSION = "v3.1-loana"
+PROMPT_VERSION = "v3.2-loana"
 
 # Turns sent to the model. Older ones add prompt time and rarely matter.
 MAX_HISTORY = 10
@@ -258,10 +261,18 @@ class _Outcome:
     guard: GuardResult
 
 
-# Streamlit reruns the page on every click and the opening costs an LLM call, so a
-# generated opening is kept. Bounded, like the payload memo in coaching.py.
-OPENING_MEMO_SIZE = 256
-_opening_memo: OrderedDict[tuple, ChatReply] = OrderedDict()
+# Model-written openings and answers, kept in memory so a repeat reads the same and
+# costs no call. Bounded, like the payload memo in coaching.py.
+MEMO_SIZE = 256
+_memo: OrderedDict[tuple, _Outcome] = OrderedDict()
+
+# A question matching this leans on earlier turns, so its words alone cannot key an
+# answer. A false match only costs a model call.
+FOLLOW_UP = re.compile(
+    r"^(?:and|but|so|also|then|ok|okay|yes|no)\b|\b(?:it|that|those|these|them|more|else|again|"
+    r"instead|what about|how about)\b|\bthis\b(?! (?:month|account|card|rating))",
+    re.IGNORECASE,
+)
 
 
 def answer(
@@ -274,7 +285,7 @@ def answer(
     """The assistant's next turn for one account. Always returns a reply.
 
     An empty conversation asks for Loana's opening interpretation. `on_turn` receives
-    each turn that reached the model, the opening (turn 0) included.
+    each answered turn, the opening (turn 0) and repeated questions included.
     """
     view = worklist.cardholder_view(row, stored_prediction=stored_prediction, record=record)
     payload = build_payload(view["risk_band"], view["reasons"], record)
@@ -285,14 +296,23 @@ def answer(
 
     conversation = [{"role": message["role"], "content": message["content"]} for message in messages]
     question = conversation[-1]["content"]
-    verdict = guardrails.classify(question)
-    if verdict.intent in guardrails.REFUSALS:
-        outcome = _refusal(verdict)
-    else:
-        outcome = _generate(
-            sheet, payload, conversation[-MAX_HISTORY:],
-            fallback=lambda: template_reply(question, view, payload, verdict.intent),
-        )
+    normalised = " ".join(question.casefold().split()).rstrip("?!. ")
+    # With no earlier turn there is nothing to follow up on.
+    standalone = len(conversation) == 1 or (
+        len(normalised.split()) > 2 and not FOLLOW_UP.search(normalised)
+    )
+    key = _memo_key(row, payload, sheet, normalised) if standalone else None
+    outcome = _recall(key)
+    if outcome is None:
+        verdict = guardrails.classify(question)
+        if verdict.intent in guardrails.REFUSALS:
+            outcome = _refusal(verdict)
+        else:
+            outcome = _generate(
+                sheet, payload, conversation[-MAX_HISTORY:],
+                fallback=lambda: template_reply(question, view, payload, verdict.intent),
+            )
+            _remember(key, outcome)
     turn_number = sum(1 for message in conversation if message["role"] == "user")
     _report(on_turn, row, turn_number, question, outcome)
     return outcome.reply
@@ -304,34 +324,50 @@ def _opening(
     sheet: dict,
     on_turn: Callable[[TurnRecord], None] | None,
 ) -> ChatReply:
-    """Loana's first message: the account interpreted in plain language.
-
-    Only a model-written opening is kept. A template opening means the LLM was down,
-    and keeping it would hide a recovery until the entry was evicted.
-    """
-    key = (
-        row["customer_id"],
-        artifacts.scoring_config()["model_version"],
-        PROMPT_VERSION,
-        payload,
-        # The payload does not carry balances or history, which the opening may quote.
-        json.dumps(sheet, sort_keys=True),
-    )
-    if key in _opening_memo:
-        _opening_memo.move_to_end(key)
-        return _opening_memo[key]
+    """Loana's first message: the account interpreted in plain language."""
+    # An empty question cannot collide with a typed one.
+    key = _memo_key(row, payload, sheet, "")
+    kept = _recall(key)
+    if kept is not None:
+        return kept.reply
 
     outcome = _generate(
         sheet, payload, [{"role": "user", "content": OPENING_REQUEST}],
         fallback=lambda: render(payload),
     )
     _report(on_turn, row, 0, "", outcome)
-
-    if outcome.reply.source == "model":
-        _opening_memo[key] = outcome.reply
-        if len(_opening_memo) > OPENING_MEMO_SIZE:
-            _opening_memo.popitem(last=False)
+    _remember(key, outcome)
     return outcome.reply
+
+
+def _memo_key(row: dict, payload: CoachingPayload, sheet: dict, question: str) -> tuple:
+    return (
+        row["customer_id"],
+        artifacts.scoring_config()["model_version"],
+        PROMPT_VERSION,
+        payload,
+        # The payload does not carry balances or history, which a reply may quote.
+        json.dumps(sheet, sort_keys=True),
+        question,
+    )
+
+
+def _recall(key: tuple | None) -> _Outcome | None:
+    """The kept outcome with no latency or tokens: nothing was asked of the model."""
+    if key not in _memo:
+        return None
+    _memo.move_to_end(key)
+    kept = _memo[key]
+    return replace(kept, call=llm_client.LlmCall(kept.call.text, kept.call.model, 0))
+
+
+def _remember(key: tuple | None, outcome: _Outcome) -> None:
+    # Model replies only: keeping a template would hide the LLM's recovery.
+    if key is None or outcome.reply.source != "model":
+        return
+    _memo[key] = outcome
+    if len(_memo) > MEMO_SIZE:
+        _memo.popitem(last=False)
 
 
 def _generate(

@@ -415,6 +415,9 @@ def customer_detail(row: dict) -> dict:
         "history": row.get("history") or [],
         "highlights": highlights(row),
         "reasons": row["reasons"],
+        "model_band": row.get("model_band"),
+        "guard_flags": row.get("guard_flags", []),
+        "needs_review": row.get("needs_review", False),
     }
 
 

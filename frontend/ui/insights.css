@@ -1,5 +1,5 @@
 /* Account health panels (ui/insights.py). */
-.insights-head { margin: 0.2rem 0 0.8rem; }
+.insights-head { margin: 1.2rem 0 0.8rem; scroll-margin-top: 5rem; }
 .insights-title { font-size: 1.45rem; font-weight: 700; letter-spacing: -0.02em; color: #0F172A; }
 .insights-hint { font-size: 1rem; color: #475569; font-weight: 500; }
 .insight-tile {

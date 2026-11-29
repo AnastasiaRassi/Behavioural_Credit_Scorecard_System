@@ -18,10 +18,10 @@ TICK = "#475569"
 STATUS_LEVELS = {-2: "No balance", -1: "Paid in full", 0: "Minimum paid", 1: "1 month late",
                  2: "2 months late", 3: "3+ months late"}
 QUESTIONS = {
-    "status": "Explain my Repayment status chart. What does it show and how does it affect my risk?",
-    "use": "Explain my Credit used chart. What does it show and how does it affect my risk?",
-    "repaid": "Explain my Share of each bill repaid chart. What does it show and how does it affect my risk?",
-    "amounts": "Explain my Billed and paid chart. What does it show and does a large bill affect my risk?",
+    "status": "Explain the Repayment status chart. What does it show and how does it affect the risk rating?",
+    "use": "Explain the Credit used chart. What does it show and how does it affect the risk rating?",
+    "repaid": "Explain the Share of each bill repaid chart. What does it show and how does it affect the risk rating?",
+    "amounts": "Explain the Billed and paid chart. What does it show and does a large bill affect the risk rating?",
 }
 CONFIG = {"displayModeBar": False, "scrollZoom": False, "doubleClick": False}
 
@@ -54,7 +54,7 @@ def render(history: list[dict], credit_limit: float, title: str = "Account healt
         _plot(_status_figure(labels, status), "insight_status_chart")
         _ask("status")
     with second, st.container(border=True, key="insight_use"):
-        _heading("Credit used", "Statement balance as a share of your limit.")
+        _heading("Credit used", "Statement balance as a share of the credit limit.")
         _plot(_use_figure(labels, used), "insight_use_chart")
         _ask("use")
     third, fourth = st.columns(2)

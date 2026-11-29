@@ -375,8 +375,8 @@ def test_grounding_failure_wins_the_reason_but_the_claim_check_still_runs(row, m
     )
 
 
-def test_the_system_prompt_is_loana_v3_1():
-    assert assistant.PROMPT_VERSION == "v3.1-loana"
+def test_the_system_prompt_is_loana_v3_2():
+    assert assistant.PROMPT_VERSION == "v3.2-loana"
     assert assistant.SYSTEM_PROMPT.startswith("You are Loana AI")
     assert "{facts}" in assistant.SYSTEM_PROMPT
 
@@ -434,3 +434,51 @@ def test_generic_contact_routes_are_rejected(payload, reply):
 def test_a_review_referral_does_not_launder_payment_advice():
     reply = "You should pay down the balance, then contact your loan officer."
     assert not assistant.validate_claim_level_safety(reply, UNREACHABLE_PAYLOAD)
+
+
+def _counting_llm(row, monkeypatch):
+    """A model that words each reply differently, and the list of calls it received."""
+    calls = []
+
+    def fake_chat(messages):
+        calls.append(messages)
+        return _llm(f"Rated {row['risk_band']} risk{'.' * len(calls)}")
+
+    monkeypatch.setattr(llm_client, "chat", fake_chat)
+    monkeypatch.setattr(
+        assistant.guardrails, "classify",
+        lambda message: assistant.guardrails.Verdict("account", "rule", _llm("account")),
+    )
+    monkeypatch.setattr(assistant, "check_reply", lambda *args: assistant.GuardResult(True, True))
+    return calls
+
+
+def test_a_repeated_question_gets_the_same_answer_without_a_second_call(row, monkeypatch):
+    calls = _counting_llm(row, monkeypatch)
+    turns = []
+    first = assistant.answer(row, _ask("Why is my rating what it is?"), on_turn=turns.append)
+    history = _ask("Why is my rating what it is?") + [{"role": "assistant", "content": first.reply}]
+    second = assistant.answer(row, history + _ask("why is my  rating what it is"), on_turn=turns.append)
+
+    assert second == first
+    assert len(calls) == 1
+    assert [turn.turn_number for turn in turns] == [1, 2]
+    assert turns[1].latency_ms == 0
+
+
+def test_a_follow_up_is_generated_afresh(row, monkeypatch):
+    calls = _counting_llm(row, monkeypatch)
+    history = _ask("Why is my rating what it is?") + [{"role": "assistant", "content": "Because."}]
+    assistant.answer(row, history + _ask("Can you tell me more?"))
+    assistant.answer(row, history + _ask("Can you tell me more?"))
+
+    assert len(calls) == 2
+
+
+def test_a_template_answer_is_not_kept(row, monkeypatch):
+    _counting_llm(row, monkeypatch)
+    working = llm_client.chat
+    monkeypatch.setattr(llm_client, "chat", lambda messages: _llm(failure="llm_timeout"))
+    assert assistant.answer(row, _ask("Why is my rating what it is?")).source == "template"
+    monkeypatch.setattr(llm_client, "chat", working)
+    assert assistant.answer(row, _ask("Why is my rating what it is?")).source == "model"

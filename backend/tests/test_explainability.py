@@ -27,6 +27,13 @@ def test_a_delay_longer_than_the_window_is_kept_as_months():
     assert describe("pay_max", 8) == "Worst month in the six: 8 months in arrears"
 
 
+def test_revolving_status_is_not_worded_as_a_clean_record():
+    text = describe("PAY_1", 0)
+    assert text.startswith("Last month: revolving credit")
+    assert "not paid in full" in text
+    assert describe("PAY_1", -1) == "Last month: paid in full"
+
+
 def test_pay_max_with_no_arrears_says_never_behind():
     assert describe("pay_max", -2) == "Never behind on payments in the last six months"
     assert describe("pay_max", 0) == "Never behind on payments in the last six months"
