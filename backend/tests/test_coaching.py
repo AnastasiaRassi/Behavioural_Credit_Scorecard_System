@@ -5,7 +5,7 @@ Run from the backend/ directory:
     python -m pytest tests/test_coaching.py
 """
 from app.ai import coaching
-from app.ml import artifacts
+from app.ml import artifacts, counterfactuals
 from app.ml.scorer import example_customer
 
 # Two months in arrears and nothing paid against a near-full card: the model rates
@@ -51,7 +51,7 @@ def test_unreachable_target_says_no_single_month_action_clears_it():
 
     text = coaching.render(payload)
 
-    assert "No single-month action clears it" in text
+    assert "No payment before the next statement" in text
     assert "Medium risk" in text
 
 
@@ -73,11 +73,23 @@ def test_payload_is_memoised_for_the_same_account():
 def test_cache_is_used_only_while_model_version_and_account_match(monkeypatch):
     entry = coaching.cache_entry("TEST-HIGH", "High", REASONS, STRESSED)
     entry["coaching"]["text"] = "cached text"
-    current = {"model_version": coaching._model_version(), "entries": {"TEST-HIGH": entry}}
+    current = {
+        "model_version": coaching._model_version(), "method": counterfactuals.METHOD,
+        "entries": {"TEST-HIGH": entry},
+    }
     monkeypatch.setattr(artifacts, "coaching_cache", lambda: current)
 
     assert coaching.coach("TEST-HIGH", "High", REASONS, STRESSED).text == "cached text"
 
     stale = {**current, "model_version": "an_older_model"}
     monkeypatch.setattr(artifacts, "coaching_cache", lambda: stale)
+    assert coaching.coach("TEST-HIGH", "High", REASONS, STRESSED).text != "cached text"
+
+
+def test_cached_text_from_an_older_search_is_not_shown(monkeypatch):
+    entry = coaching.cache_entry("TEST-HIGH", "High", REASONS, STRESSED)
+    entry["coaching"]["text"] = "cached text"
+    old = {"model_version": coaching._model_version(), "entries": {"TEST-HIGH": entry}}
+    monkeypatch.setattr(artifacts, "coaching_cache", lambda: old)
+
     assert coaching.coach("TEST-HIGH", "High", REASONS, STRESSED).text != "cached text"

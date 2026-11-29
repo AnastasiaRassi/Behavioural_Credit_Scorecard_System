@@ -203,7 +203,7 @@ def judge_claims(reply: str, steps: Sequence[str]) -> tuple[str, ...] | None:
     A failed call and an answer that is not exactly `pass` or a list of known
     violations are both None, so the caller can fall back to its own checks.
     """
-    allowed = "; ".join(steps) if steps else "none (no single-month action clears the risk band)"
+    allowed = "; ".join(steps) if steps else "none (no payment next month clears the risk band)"
     call = llm_client.chat(
         [
             {"role": "system", "content": JUDGE_PROMPT.format(steps=allowed)},

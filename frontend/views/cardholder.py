@@ -227,7 +227,7 @@ def banner_copy(account: dict) -> tuple[str, str, str]:
         )
         return tone, "Your account is seriously behind", (
             f"Your account has been behind on payments in {window}.{overdue}{shortfall} "
-            "This is not a decision, but catching up on your own is now unlikely. "
+            "This is not a decision. "
             "Requesting a review lets a loan officer discuss a repayment plan with you."
         )
     if behind > 0:

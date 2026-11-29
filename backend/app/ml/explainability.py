@@ -116,36 +116,11 @@ def feature_meaning(feature: str) -> str:
     return feature.replace("_", " ")
 
 
-def describe_change(feature: str, before: float, after: float) -> str:
-    """What a customer would have to do, in the words they would do it in.
-
-    `describe()` says what a number is; this says what to change it to. Only the
-    features counterfactuals.default_policy lets a customer act on reach here —
-    this month's bill, this month's payment, this month's repayment status, and
-    the limit when a lender is modelling an increase.
-    """
-    moved = after - before
-
-    if feature == "BILL_AMT1":
-        return f"Bring the card balance down to {money(after)}, from {money(before)}"
-
-    if feature == "PAY_AMT1":
-        if before == 0:
-            return f"Put {money(after)} into the card this month, instead of nothing"
-        return f"Pay {money(after)} into the card this month, {money(moved, signed=True)} on now"
-
-    if feature == "PAY_1":
-        if after <= 0 < before:
-            return "Bring the account up to date, so no month is in arrears"
-        months = int(round(before - after))
-        return f"Clear {months} of the months the account is behind"
-
-    if feature == "LIMIT_BAL":
-        return f"Raise the credit limit to {money(after)}, from {money(before)}"
-
-    # Nothing else is actionable today, so this is a safety net rather than a
-    # branch anyone should hit: say the move plainly instead of guessing at it.
-    return f"{feature_meaning(feature).capitalize()}: {before:,.0f} to {after:,.0f}"
+def describe_payment(payment: float, owed: float) -> str:
+    """The one step the next-month search can suggest, in the words a customer would act on."""
+    if payment >= owed:
+        return f"Pay the full balance of {money(owed)} before the next statement"
+    return f"Pay {money(payment)} of the {money(owed)} balance before the next statement"
 
 
 def describe(feature: str, value: float) -> str:

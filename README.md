@@ -13,7 +13,8 @@ Final Year Project (TM471), Arab Open University Lebanon.
   High risk band for each customer.
 - **Explanations**: per-customer reasons from native tree SHAP, plus LIME and occlusion
   implementations for method comparison.
-- **Recourse**: counterfactual "what would help most" suggestions for flagged customers.
+- **Recourse**: the smallest payment before the next statement that would move a flagged
+  account to a better band, found by simulating a seventh month after the six observed.
 - **Fairness audit**: disparate impact and per-group error metrics across sex, age, education
   and marital status, computed on every training run.
 - **Role-based dashboard**: separate screens for loan officers, ML engineers and cardholders.
@@ -173,7 +174,7 @@ Interactive docs are served by FastAPI at `/docs` on the API host. Main route gr
 | Model | `GET /report`, `/report/threshold-sweep`, `/report/cost-curve`, `/report/feature-importance`, `/segments`, `/model-versions`, `POST /explain` |
 | Fairness | `GET /fairness` |
 | Monitoring | `GET /monitoring/drift`, `/monitoring/performance`, `/monitoring/assistant` |
-| Recourse | counterfactual suggestions per customer |
+| Recourse | `GET /cardholders/{id}/recourse`: the smallest next-month payment per customer |
 | Service | `GET /health` |
 
 ## Testing

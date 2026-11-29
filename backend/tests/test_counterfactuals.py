@@ -1,8 +1,7 @@
-"""Smoke checks for counterfactual recourse.
+"""Checks for next-month recourse.
 
-The two properties that matter are that the advice is *valid* — re-scoring the
-changed customer really does land in the target band — and that it is *legal*: no
-immutable feature moves, and nothing moves in a direction the customer cannot act in.
+What matters: the six observed months are never edited, the advice is *valid* (the
+simulated month really scores in the target band) and it never asks for more than is owed.
 
 Run from the backend/ directory:
 
@@ -10,27 +9,23 @@ Run from the backend/ directory:
 """
 import pytest
 
+from app.ml import worklist
 from app.ml.counterfactuals import (
-    ArrearsConsistency,
+    MINIMUM_SHARE,
+    NO_BALANCE,
+    PAID_IN_FULL,
     CounterfactualExplainer,
-    GreedySearch,
-    NoConsistency,
-    RecoursePolicy,
     RecourseTarget,
-    RuleBasedSearch,
-    default_policy,
+    next_status,
+    simulate,
 )
-from app.ml.feature_engineering import PROTECTED
 from app.ml.scorer import CreditScorer, example_customer
 
-# A customer the model puts in the High band: two months in arrears, nothing paid,
-# card almost at the limit.
+# Two months in arrears, nothing paid, card almost at the limit: rated High.
 STRESSED = example_customer() | {
     "PAY_1": 2, "PAY_2": 2, "PAY_3": 1,
     "BILL_AMT1": 195_000, "PAY_AMT1": 0, "PAY_AMT2": 0,
 }
-
-IMMUTABLE = [*PROTECTED, "PAY_2", "PAY_3", "PAY_4", "PAY_5", "PAY_6", "BILL_AMT3", "PAY_AMT4"]
 
 
 @pytest.fixture(scope="module")
@@ -44,117 +39,89 @@ def explainer(scorer: CreditScorer) -> CounterfactualExplainer:
 
 
 @pytest.fixture(scope="module")
-def recourse(explainer: CounterfactualExplainer):
-    return explainer.explain(STRESSED, RecourseTarget(band="Low"))
+def plan(explainer: CounterfactualExplainer):
+    return explainer.explain(STRESSED, RecourseTarget(band="Medium"))
 
 
-# --- validity -------------------------------------------------------------
+# --- the simulated month ------------------------------------------------------
 
 
-def test_a_high_risk_customer_has_recourse(recourse):
-    assert recourse.is_feasible
-    assert recourse.feature_changes
-    assert recourse.original_band == "High"
+def test_the_window_moves_one_month_on_and_keeps_the_observed_months():
+    month = simulate(STRESSED, 50_000)
+
+    for older in range(2, 7):
+        for prefix in ("PAY_", "BILL_AMT", "PAY_AMT"):
+            assert month[f"{prefix}{older}"] == STRESSED[f"{prefix}{older - 1}"]
+    assert month["LIMIT_BAL"] == STRESSED["LIMIT_BAL"]
 
 
-def test_the_counterfactual_really_scores_in_the_target_band(recourse, scorer: CreditScorer):
-    """Re-score the changed customer end to end; the reported score must hold up."""
-    changed = STRESSED | {name: c["to"] for name, c in recourse.feature_changes.items()}
-    assert scorer.score_one(changed).risk_band == "Low"
-    assert abs(scorer.score_one(changed).probability - recourse.achieved_score) < 0.01
+def test_the_payment_goes_toward_the_current_balance():
+    month = simulate(STRESSED, 50_000)
+
+    assert month["PAY_AMT1"] == 50_000
+    assert month["BILL_AMT1"] == STRESSED["BILL_AMT1"] - 50_000
 
 
-def test_the_achieved_score_clears_the_ceiling(recourse):
-    assert recourse.achieved_score <= recourse.target_score
-    assert recourse.achieved_score < recourse.original_score
+@pytest.mark.parametrize("status, payment, expected", [
+    (2, 1_000, PAID_IN_FULL),   # the whole balance clears arrears
+    (2, 100, 2),                # at least the minimum: no worse
+    (2, 10, 3),                 # under the minimum: one more month behind
+    (0, 100, 0),                # up to date, minimum paid: revolving
+    (-1, 10, 1),                # up to date, under the minimum: falls behind
+    (8, 0, 8),                  # the dataset records nothing past 8
+])
+def test_repayment_status_follows_the_payment(status, payment, expected):
+    assert next_status(status, 1_000, payment) == expected
+    assert MINIMUM_SHARE * 1_000 == 50
 
 
-def test_deltas_match_the_endpoints(recourse):
-    for change in recourse.feature_changes.values():
-        assert abs((change["to"] - change["from"]) - change["delta"]) < 1e-9
+def test_an_account_owing_nothing_has_no_balance():
+    assert next_status(3, 0, 0) == NO_BALANCE
 
 
-# --- constraints ----------------------------------------------------------
+# --- the search ---------------------------------------------------------------
 
 
-def test_immutable_features_never_move(recourse):
-    assert not set(recourse.feature_changes) & set(IMMUTABLE)
+def test_a_high_risk_customer_gets_a_payment(plan):
+    assert plan.original_band == "High"
+    assert plan.is_feasible
+    assert 0 < plan.payment <= plan.owed
 
 
-def test_changes_respect_the_allowed_direction(recourse):
-    bounds = default_policy(STRESSED).bounds
-    for name, change in recourse.feature_changes.items():
-        bound = bounds[name]
-        assert bound.minimum - 1e-6 <= change["to"] <= bound.maximum + 1e-6
-        if name in ("BILL_AMT1", "PAY_1"):
-            assert change["delta"] < 0, f"{name} should only fall"
-        if name == "PAY_AMT1":
-            assert change["delta"] > 0, "a customer cannot un-pay a bill"
+def test_the_payment_really_scores_in_the_target_band(plan, scorer: CreditScorer):
+    month = simulate(STRESSED, plan.payment)
+    assert scorer.score_one(month).probability <= plan.target_score
+    assert abs(scorer.score_one(month).probability - plan.achieved_score) < 0.01
 
 
-def test_the_credit_limit_is_the_lenders_lever_not_the_customers(recourse):
-    assert "LIMIT_BAL" not in recourse.feature_changes
-    assert "LIMIT_BAL" in default_policy(STRESSED, allow_limit_increase=True).bounds
+def test_paying_noticeably_less_does_not_reach_the_target(plan, scorer: CreditScorer):
+    """Near-minimal: well under the suggested payment, the target is missed."""
+    less = plan.payment - plan.owed / 50
+    if less > 0:
+        assert scorer.score_one(simulate(STRESSED, less)).probability > plan.target_score
 
 
-def test_clearing_arrears_requires_paying_for_it(recourse):
-    """A better repayment status with no payment behind it is not recourse."""
-    if "PAY_1" in recourse.feature_changes:
-        paid = recourse.feature_changes["PAY_AMT1"]["to"]
-        assert paid >= STRESSED["BILL_AMT2"] * 0.10
+def test_no_account_is_asked_for_more_than_it_owes(explainer: CounterfactualExplainer):
+    rows = [row for row in worklist.all_rows() if row["risk_band"] == "High"][:5]
+    if not rows:
+        pytest.skip("no queue artifact; run: python -m app.ml.train")
+    from app.ml.scorer import example_customer as base
+
+    for row in rows:
+        record = base() | {key: row[key] for key in row if key in base()}
+        result = explainer.explain(record, RecourseTarget(band="Medium"))
+        if result.payment is not None:
+            assert result.payment <= result.owed
 
 
-def test_consistency_can_be_switched_off(scorer: CreditScorer):
-    raw = CounterfactualExplainer(scorer, consistency=NoConsistency())
-    result = raw.explain(STRESSED, RecourseTarget(band="Low"))
-    guarded = ArrearsConsistency().repair(STRESSED, STRESSED | {"PAY_1": 0})
-    assert result.is_feasible
-    assert guarded["PAY_AMT1"] == STRESSED["BILL_AMT2"]
+def test_an_unreachable_target_reports_no_payment(explainer: CounterfactualExplainer):
+    result = explainer.explain(STRESSED, RecourseTarget(max_probability=0.0001))
+    assert not result.is_feasible
+    assert result.payment is None
+    assert result.notes
 
 
-def test_nothing_is_actionable_under_an_empty_policy(explainer: CounterfactualExplainer):
-    locked = explainer.explain(STRESSED, RecourseTarget(band="Low"), RecoursePolicy({}))
-    assert not locked.is_feasible
-    assert locked.feature_changes == {}
-
-
-# --- strategies and fallback ----------------------------------------------
-
-
-def test_the_rule_based_search_finds_recourse_on_its_own(scorer: CreditScorer):
-    fast = CounterfactualExplainer(scorer, search=RuleBasedSearch())
-    result = fast.explain(STRESSED, RecourseTarget(band="Low"))
-    assert result.is_feasible
-    assert result.method == "rule-based"
-
-
-def test_a_failing_primary_search_falls_back(scorer: CreditScorer):
-    class Broken(GreedySearch):
-        name = "broken"
-
-        def search(self, *args, **kwargs):
-            raise RuntimeError("optimizer unavailable")
-
-    result = CounterfactualExplainer(scorer, search=Broken()).explain(STRESSED)
-    assert result.is_feasible
-    assert result.method == "rule-based"
-    assert any("optimizer unavailable" in note for note in result.notes)
-
-
-def test_a_timeout_falls_back_rather_than_returning_nothing(scorer: CreditScorer):
-    result = CounterfactualExplainer(scorer, timeout_seconds=0.0).explain(STRESSED)
-    assert result.method == "rule-based"
-    assert result.is_feasible
-
-
-def test_a_customer_already_in_the_target_band_needs_no_change(explainer):
-    result = explainer.explain(example_customer(), RecourseTarget(band="Low"))
-    assert result.is_feasible
-    assert result.feature_changes == {}
-    assert any("no change required" in note for note in result.notes)
-
-
-# --- contract -------------------------------------------------------------
+# --- contract -----------------------------------------------------------------
 
 
 def test_an_incomplete_customer_is_rejected(explainer: CounterfactualExplainer):
@@ -167,16 +134,5 @@ def test_an_unknown_target_band_is_rejected(explainer: CounterfactualExplainer):
         explainer.explain(STRESSED, RecourseTarget(band="Risky"))
 
 
-def test_an_explicit_probability_target_is_honoured(explainer: CounterfactualExplainer):
-    result = explainer.explain(STRESSED, RecourseTarget(max_probability=0.20))
-    assert result.target_score == 0.20
-    if result.is_feasible:
-        assert result.achieved_score <= 0.20
-
-
-def test_the_result_serialises_for_the_api(recourse):
-    payload = recourse.to_dict()
-    assert set(payload) >= {
-        "original_score", "target_score", "feature_changes", "is_feasible", "method"
-    }
-    assert all(set(change) == {"from", "to", "delta"} for change in payload["feature_changes"].values())
+def test_the_result_serialises_for_the_api(plan):
+    assert set(plan.to_dict()) >= {"original_score", "target_score", "owed", "payment", "is_feasible"}

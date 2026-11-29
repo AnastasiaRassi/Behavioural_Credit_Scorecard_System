@@ -1,4 +1,4 @@
-"""Recourse: the smallest change that would move an account to a better band.
+"""Recourse: the smallest payment next month that would move an account to a better band.
 
 Explanations say why a score is what it is. This says what to do about it,
 which is the question a flagged customer actually asks, and the one a right to
@@ -24,7 +24,7 @@ from app.api.dependencies import (
 from app.core.exceptions import ResourceNotFound
 from app.db import statements
 from app.ml.counterfactuals import NEXT_BAND_UP, CounterfactualExplainer, RecourseTarget
-from app.ml.explainability import describe_change
+from app.ml.explainability import describe_payment
 from app.schemas.recourse import RecourseStep, RecourseView
 
 router = APIRouter(prefix="/cardholders", tags=["cardholder"])
@@ -63,15 +63,16 @@ def read_recourse(
 
     result = explainer.explain(record, RecourseTarget(band=target_band))
 
-    steps = [
-        RecourseStep(
-            description=describe_change(feature, change["from"], change["to"]),
-            feature=feature,
-            before=change["from"],
-            after=change["to"],
+    steps = []
+    if result.payment:
+        steps.append(
+            RecourseStep(
+                description=describe_payment(result.payment, result.owed),
+                feature="next_month_payment",
+                before=0.0,
+                after=result.payment,
+            )
         )
-        for feature, change in result.feature_changes.items()
-    ]
 
     return RecourseView(
         customer_id=str(customer.id),
@@ -86,11 +87,10 @@ def read_recourse(
 
 def _note(reachable: bool, target_band: str, steps: list[RecourseStep]) -> str:
     if reachable and steps:
-        return f"Doing all of this would move the account to {target_band} risk."
+        return f"Paying this before the next statement would move the account to {target_band} risk."
     if reachable:
         return "No change needed to reach the next band."
     return (
-        "No change within this account's reach would get it to "
-        f"{target_band} risk on its own. These steps are the furthest the "
-        "search got."
+        "No payment before the next statement, even the whole balance, would get "
+        f"it to {target_band} risk on its own."
     )

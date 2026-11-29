@@ -55,7 +55,7 @@ def test_steps_are_written_for_a_person(client, scored_customer):
         pytest.skip("this account needs no change to reach the next band")
 
     for step in body["steps"]:
-        # The whole point of describe_change: never "PAY_AMT1 = 0".
+        # Plain words, never "PAY_AMT1 = 0".
         assert step["feature"] not in step["description"]
         assert step["description"][0].isupper()
         assert step["before"] != step["after"]

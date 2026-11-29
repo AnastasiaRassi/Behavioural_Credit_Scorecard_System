@@ -1,4 +1,4 @@
-"""Plain-language coaching for a cardholder: what is raising the rating, and what one month could change.
+"""Plain-language coaching for a cardholder: what is raising the rating, and what next month's payment could change.
 
 Every number and action in the text comes from a `CoachingPayload` assembled in code.
 The same payload is the counterfactual half of the assistant's fact sheet
@@ -20,10 +20,10 @@ from dataclasses import asdict, dataclass
 from functools import lru_cache
 from typing import Mapping, Sequence
 
-from app.ml import artifacts
+from app.ml import artifacts, counterfactuals
 from app.ml.artifacts import ArtifactsMissing
 from app.ml.counterfactuals import NEXT_BAND_UP, CounterfactualExplainer, RecourseTarget
-from app.ml.explainability import describe_change
+from app.ml.explainability import describe_payment
 
 MAX_REASONS = 3
 DISCLAIMER = (
@@ -33,7 +33,7 @@ DISCLAIMER = (
 
 LOWEST_BAND = "lowest_band"  # already as good as the model rates anyone
 REACHABLE = "reachable"
-UNREACHABLE = "unreachable"  # the search found no single-month action that clears it
+UNREACHABLE = "unreachable"  # no payment next month, even the whole balance, clears it
 UNCHECKED = "unchecked"  # no raw account record, so the search could not run
 
 # Written by db/seed.py for the demo cardholders. train.py keeps it (PRESERVES).
@@ -83,7 +83,7 @@ def raises_risk(reason: Mapping) -> bool:
 def build_payload(
     band: str, reasons: Sequence[Mapping], record: Mapping[str, float] | None = None
 ) -> CoachingPayload:
-    """The facts for one account. `record` is the raw input, needed for the one-month search."""
+    """The facts for one account. `record` is the raw input, needed for the next-month search."""
     key = json.dumps(
         [band, [reason["description"] for reason in reasons], record], sort_keys=True, default=str
     )
@@ -111,10 +111,7 @@ def _build(band: str, reasons: Sequence[Mapping], record: Mapping[str, float] | 
     if not result.is_feasible:
         return CoachingPayload(band, raising, target, UNREACHABLE, ())
 
-    steps = tuple(
-        describe_change(feature, change["from"], change["to"])
-        for feature, change in result.feature_changes.items()
-    )
+    steps = (describe_payment(result.payment, result.owed),) if result.payment else ()
     return CoachingPayload(band, raising, target, REACHABLE, steps)
 
 
@@ -130,24 +127,24 @@ def render(payload: CoachingPayload) -> str:
 
 
 def action_sentence(payload: CoachingPayload) -> str:
-    """What one month could change, or why it cannot."""
+    """What next month's payment could change, or why it cannot."""
     target = payload.target_band
     if payload.outcome == LOWEST_BAND:
         return "It is already in the lowest risk band, so there is no change to make."
     if payload.outcome == UNCHECKED:
         return (
-            f"The one-month changes that would move it to {target} risk could not "
-            "be checked just now."
+            f"The payment that would move it to {target} risk could not be checked "
+            "just now."
         )
     if payload.outcome == UNREACHABLE:
         return (
-            "No single-month action clears it: nothing this month's bill, payment or "
-            f"repayment status can change would move it to {target} risk on this model."
+            "No payment before the next statement, even the whole balance, would move "
+            f"it to {target} risk on this model."
         )
     if payload.steps:
         return (
-            f"Doing all of these this month would move it to {target} risk on this "
-            "model: " + "; ".join(payload.steps) + "."
+            f"This would move it to {target} risk on this model: "
+            + "; ".join(payload.steps) + "."
         )
     return f"No change is needed to reach {target} risk on this model."
 
@@ -189,6 +186,8 @@ def _cached(account_number: str, band: str, descriptions: list[str]) -> Coaching
     if cache.get("model_version") != _model_version():
         return None
     entry = cache.get("entries", {}).get(account_number)
+    if cache.get("method") != counterfactuals.METHOD:
+        return None
     if entry is None or entry["band"] != band or entry["reasons"] != descriptions:
         return None
     return Coaching(text=entry["coaching"]["text"], disclaimer=entry["coaching"]["disclaimer"])
@@ -214,13 +213,16 @@ def cache_covers(account_numbers: Sequence[str]) -> bool:
         cache = artifacts.coaching_cache()
     except ArtifactsMissing:
         return False
-    return cache.get("model_version") == _model_version() and set(account_numbers) <= set(
+    current = cache.get("model_version") == _model_version() and cache.get("method") == counterfactuals.METHOD
+    return current and set(account_numbers) <= set(
         cache.get("entries", {})
     )
 
 
 def write_cache(entries: Mapping[str, dict]) -> None:
-    document = {"model_version": _model_version(), "entries": dict(entries)}
+    document = {
+        "model_version": _model_version(), "method": counterfactuals.METHOD, "entries": dict(entries),
+    }
     path = artifacts.artifacts_dir() / CACHE_NAME
     with open(path, "w", encoding="utf-8") as handle:
         json.dump(document, handle, indent=2, ensure_ascii=False)

@@ -2,7 +2,7 @@
 
 The model re-words facts, it never produces them. Each turn it is given a fact sheet
 built here from what the system already computed for this account: the risk band, the
-reasons with their direction, the one-month counterfactual, and the account's own
+reasons with their direction, the next-month payment counterfactual, and the account's own
 figures and six months of history. Data leaves the machine when OPENAI_API_KEY is set:
 the sheet carries the band, reasons, account figures and history, never the
 probability or any protected attribute.
@@ -55,7 +55,7 @@ logger = logging.getLogger(__name__)
 
 # Recorded with every reply. Bump it whenever SYSTEM_PROMPT changes, so logged
 # answers can be compared before and after.
-PROMPT_VERSION = "v3.2-loana"
+PROMPT_VERSION = "v3.3-loana"
 
 # Turns sent to the model. Older ones add prompt time and rarely matter.
 MAX_HISTORY = 10
@@ -66,12 +66,12 @@ TEMPLATE_NOTE = (
 )
 
 SYSTEM_PROMPT = """You are Loana AI, the financial health copilot in CrediTrait, a credit card prototype. You talk to one cardholder about their own account.
-Everything you know is in FACTS below. It comes from a risk model that estimates whether next month's payment will be missed, and from a search for the smallest change this month that would improve the rating.
+Everything you know is in FACTS below. It comes from a risk model that estimates whether next month's payment will be missed, and from a simulation of next month: the smallest payment toward the current balance, made before the next statement, that would improve the rating.
 
 Rules:
 1. Tone: calm, objective, supportive and constructive. Never punitive, judgmental or alarming.
 2. Use only the FACTS. Quote amounts exactly as written there. Never invent or estimate a number, percentage, amount, date or scenario.
-3. Actions: only the steps listed under one_month_counterfactual.steps. Never suggest any other payment strategy. If the steps list is empty, say plainly and gently that no single-month action clears this risk band, and do not suggest anything to do this month.
+3. Actions: only the steps listed under one_month_counterfactual.steps. Never suggest any other payment strategy. If the steps list is empty, say plainly and gently that no payment before the next statement, even the whole balance, clears this risk band, and do not suggest anything to do.
 4. Never state, estimate or hint at a probability, percentage chance or score. The rating is a band. If asked for a number, say the service describes risk as a band and point to the factors.
 5. Do not give financial advice, promise an outcome, or say what any lender will decide. The rating is a model's estimate on a prototype, not a decision.
 6. Who to contact: if asked who to contact, about talking to a person, a human review, disagreeing with the rating, or appealing, say they can open Officer reviews, describe what they would like reviewed under "Request a human review" and press "Submit request"; it goes to the loan officer reviewing their account. Never point to customer service, a support team, a phone line or a branch.
@@ -90,9 +90,9 @@ OPENING_REQUEST = (
 
 OUTCOME_WORDS = {
     LOWEST_BAND: "The account is already in the lowest risk band; there is nothing to change.",
-    REACHABLE: "Doing every step below this month would move the account to {target} risk on this model.",
-    UNREACHABLE: "No single-month action reaches {target} risk: nothing this month's bill, payment or repayment status can change is enough on this model.",
-    UNCHECKED: "The one-month changes could not be checked for this account.",
+    REACHABLE: "Making the payment below before the next statement would move the account to {target} risk on this model.",
+    UNREACHABLE: "No payment before the next statement, even the whole balance, reaches {target} risk on this model.",
+    UNCHECKED: "The payment that would help could not be checked for this account.",
 }
 
 # The one route to a person. A generic "contact support" sends the cardholder
@@ -602,8 +602,8 @@ def _claims_by_patterns(reply: str, payload: CoachingPayload) -> bool:
         return False
 
     if payload.outcome != REACHABLE:
-        # The correct "nothing to do" message itself mentions this month's bill,
-        # payment and repayment status, so it is taken out before scanning.
+        # The correct "nothing to do" message itself mentions a payment, so it is
+        # taken out before scanning.
         text = _without_own_wording(text, payload)
         text = REVIEW_REFERRAL.sub(" ", text)
         return not any(pattern.search(text) for pattern in PRESCRIPTIVE_PATTERNS)
@@ -646,7 +646,7 @@ def template_reply(
     if intent == guardrails.PROBABILITY:
         return (
             f"This service describes your risk as a band rather than a number: {band} risk "
-            "for next month, on this model. The factors behind it and the one-month steps "
+            "for next month, on this model. The factors behind it and the next-month payment "
             "are what that band is based on."
         )
 
