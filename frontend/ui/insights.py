@@ -35,10 +35,12 @@ def render(history: list[dict], credit_limit: float, title: str = "Account healt
     labels = [month["label"] for month in months]
     status = [month["payment_status"] for month in months]
     bill = [max(to_usd(month["bill_amount"]), 0.0) for month in months]
-    paid = [to_usd(month["amount_paid"]) for month in months]
+    # A bill is settled by the next month's payment, so each bill is paired with
+    # the payment after it. The newest bill is not due yet and has none.
+    paid = [to_usd(later["amount_paid"]) for later in months[1:]] + [None]
     limit = to_usd(credit_limit)
     used = [value / limit * 100 if limit > 0 else None for value in bill]
-    repaid = [p / b * 100 if b > 0 else None for p, b in zip(paid, bill)]
+    repaid = [p / b * 100 if p is not None and b > 0 else None for p, b in zip(paid, bill)]
 
     show(flatten(f"""
         <div class="insights-head"><div class="insights-title">{title}</div>
@@ -57,11 +59,13 @@ def render(history: list[dict], credit_limit: float, title: str = "Account healt
         _ask("use")
     third, fourth = st.columns(2)
     with third, st.container(border=True, key="insight_repaid"):
-        _heading("Share of each bill repaid", "Paying a bigger share each month lowers risk.")
+        _heading("Share of each bill repaid",
+                 "Paid the following month. The newest bill is not due yet.")
         _plot(_repaid_figure(labels, repaid), "insight_repaid_chart")
         _ask("repaid")
     with fourth, st.container(border=True, key="insight_amounts"):
-        _heading("Billed and paid", "Plain amounts. A large bill is not a risk signal by itself.")
+        _heading("Billed and paid",
+                 "Each bill beside the payment made toward it the month after.")
         _plot(_amounts_figure(labels, bill, paid), "insight_amounts_chart")
         _ask("amounts")
 
@@ -156,8 +160,8 @@ def _amounts_figure(labels: list[str], bill: list[float], paid: list[float]) -> 
     figure = go.Figure([
         go.Bar(x=labels, y=bill, name="Billed", marker_color="#94A3B8",
                hovertemplate=f"Billed: {CURRENCY}%{{y:,.0f}}<extra></extra>"),
-        go.Bar(x=labels, y=paid, name="Paid", marker_color=theme.LOANA,
-               hovertemplate=f"Paid: {CURRENCY}%{{y:,.0f}}<extra></extra>"),
+        go.Bar(x=labels, y=paid, name="Paid toward it", marker_color=theme.LOANA,
+               hovertemplate=f"Paid toward it the month after: {CURRENCY}%{{y:,.0f}}<extra></extra>"),
     ])
     figure.update_layout(barmode="group", hovermode="x unified")
     figure.update_yaxes(tickprefix=CURRENCY, tickformat="~s", nticks=4)

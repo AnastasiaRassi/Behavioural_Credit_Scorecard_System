@@ -160,8 +160,12 @@ def test_highlights_are_derived_not_invented(client, riskiest_customer_id):
     assert highlights["worst_payment_status"] == max(
         entry["payment_status"] for entry in history
     )
+    # A payment is measured against the bill it settles, the month before's.
     assert highlights["months_with_no_payment"] == sum(
-        1 for entry in history if entry["amount_paid"] <= 0
+        1 for entry in history
+        if entry["amount_paid"] <= 0
+        and (entry["previous_bill"] or 0) > 0
+        and entry["payment_status"] >= 0
     )
     assert highlights["trajectory"] in {"improving", "steady", "deteriorating"}
 
@@ -174,17 +178,33 @@ def test_trajectory_reads_the_direction_of_arrears():
 
 
 def test_months_since_full_payment_counts_back_from_now():
+    # Last month's 400 cleared the 400 bill before it.
     paid_now = [
-        {"month": 1, "bill_amount": 500.0, "amount_paid": 500.0},
-        {"month": 2, "bill_amount": 400.0, "amount_paid": 10.0},
+        {"month": 1, "bill_amount": 500.0, "amount_paid": 400.0, "previous_bill": 400.0},
+        {"month": 2, "bill_amount": 400.0, "amount_paid": 10.0, "previous_bill": 300.0},
     ]
     assert worklist._months_since_full_payment(paid_now) == 0
 
     never = [
-        {"month": month, "bill_amount": 500.0, "amount_paid": 1.0}
+        {"month": month, "bill_amount": 500.0, "amount_paid": 1.0, "previous_bill": 500.0}
         for month in range(1, 7)
     ]
     assert worklist._months_since_full_payment(never) is None
+
+
+def test_a_payment_is_set_against_the_bill_before_it_not_the_one_beside_it():
+    # Pavel's months: the 4,166 paid two months ago cleared the 4,166 bill before
+    # it; last month's 0 was against a zero bill, so it is not a missed payment.
+    history = [
+        {"month": 1, "bill_amount": 4166.0, "amount_paid": 0.0, "previous_bill": 0.0,
+         "payment_status": 0, "utilisation": 0.08},
+        {"month": 2, "bill_amount": 0.0, "amount_paid": 4166.0, "previous_bill": 4166.0,
+         "payment_status": 0, "utilisation": 0.0},
+        {"month": 3, "bill_amount": 4166.0, "amount_paid": 0.0, "previous_bill": None,
+         "payment_status": -1, "utilisation": 0.08},
+    ]
+    assert worklist.highlights({"history": history})["months_with_no_payment"] == 0
+    assert worklist._months_since_full_payment(history) == 0
 
 
 # --- D. segmentation ----------------------------------------------------------

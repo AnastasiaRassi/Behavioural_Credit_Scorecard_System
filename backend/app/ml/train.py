@@ -294,6 +294,13 @@ def month_history(row: pd.Series) -> list[dict]:
                 "payment_status_reading": describe_pay_status(status),
                 "bill_amount": bill,
                 "amount_paid": float(row[f"PAY_AMT{position}"]),
+                # A month's payment settles the month before's bill (PAY_AMTn
+                # pays BILL_AMTn+1), so pairing it with this month's bill
+                # misreads a full payment as none. None for the oldest month.
+                "previous_bill": (
+                    float(row[f"BILL_AMT{position + 1}"])
+                    if position < MONTHS_OBSERVED else None
+                ),
                 # None rather than zero on a zero limit: no utilisation exists to
                 # report, and 0.0 would read as "used nothing".
                 "utilisation": round(bill / limit, 4) if limit else None,

@@ -74,3 +74,25 @@ def test_weak_concepts_are_left_out():
     row = _row()
     reasons = concept_reasons(row, np.zeros(len(row.index)), row.index)
     assert reasons == []
+
+
+def test_improving_facts_that_raise_risk_say_so():
+    # Lucia's pattern: caught up, limit use falling, and the model still counts it.
+    row = _row(PAY_1=0, PAY_2=0, PAY_3=2, PAY_4=2, PAY_5=2, PAY_6=2,
+               BILL_AMT1=15_000, BILL_AMT6=25_000)
+    text = _reasons(row, {"util_trend": 0.2, "pay_trend": -0.01})["recent_direction"].description
+    assert text.index("share of the limit in use down") < text.index("caught up")
+    assert "counts against the account" in text
+
+
+def test_arrears_are_not_praised_as_never_carrying_a_balance():
+    row = _row(**{p: 2 for p in PAY})
+    text = _reasons(row, {"pay_months_revolving": 0.05})["carrying_balance"].description
+    assert "never carried" not in text and "went into arrears instead in 6" in text
+
+
+def test_no_bills_is_not_read_as_paying_nothing():
+    row = _row(**{p: -2 for p in PAY}, **{f"BILL_AMT{i}": 0 for i in range(1, 7)},
+               **{f"PAY_AMT{i}": 0 for i in range(1, 7)})
+    text = _reasons(row, {"repay_ratio_1": 0.05})["share_paid"].description
+    assert "no bills were due" in text and "no repayment record" in text

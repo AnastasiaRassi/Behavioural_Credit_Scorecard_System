@@ -729,7 +729,8 @@ def _history(detail: dict) -> None:
                     "Month": entry["label"],
                     "Repayment status": entry["payment_status_reading"],
                     "Bill": money(entry['bill_amount']),
-                    "Paid": money(entry['amount_paid']),
+                    # The payment settles the month before's bill, not this row's.
+                    "Paid toward previous bill": money(entry['amount_paid']),
                     "Utilisation": (
                         f"{entry['utilisation']:.0%}"
                         if entry.get("utilisation") is not None else "-"

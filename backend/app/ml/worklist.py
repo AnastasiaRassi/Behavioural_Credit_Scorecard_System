@@ -47,6 +47,7 @@ QUEUE_ID_OFFSET = 1
 
 CARDHOLDER_MONTH_FIELDS = (
     "month", "label", "payment_status", "payment_status_reading", "bill_amount", "amount_paid",
+    "previous_bill",
 )
 
 # A page of the worklist. The full queue is thousands of rows, which no officer
@@ -346,12 +347,12 @@ def highlights(row: dict) -> dict:
         ),
         "trajectory": _trajectory(statuses),
         "months_since_full_payment": _months_since_full_payment(history),
-        # Only months with money owed: a zero or credit balance, or a month the
-        # status calls settled (-2, -1), is not a missed payment.
+        # Only months with money owed on the bill being paid (the month before's):
+        # a zero or credit balance, or a status of settled (-2, -1), is not a miss.
         "months_with_no_payment": sum(
             1 for entry in history
             if entry["amount_paid"] <= 0
-            and entry["bill_amount"] > 0
+            and (entry.get("previous_bill") or 0) > 0
             and entry["payment_status"] >= 0
         ),
         "worst_payment_status": max(statuses) if statuses else None,
@@ -383,7 +384,10 @@ def _months_since_full_payment(history: list[dict]) -> int | None:
     the caller to word.
     """
     for entry in history:
-        bill = entry["bill_amount"]
+        # A payment settles the month before's bill; the oldest month's is unknown.
+        bill = entry.get("previous_bill")
+        if bill is None:
+            continue
         if bill > 0 and entry["amount_paid"] >= bill:
             return entry["month"] - 1
         # A zero bill with nothing owed counts as settled.
@@ -433,7 +437,7 @@ def unpredicted_view(row: dict) -> dict:
         "reasons": [],
         "coaching": None,
         "history": [
-            {key: entry[key] for key in CARDHOLDER_MONTH_FIELDS}
+            {key: entry.get(key) for key in CARDHOLDER_MONTH_FIELDS}
             for entry in row.get("history") or []
         ],
     }
@@ -500,7 +504,7 @@ def cardholder_view(row: dict, stored_prediction=None, record=None) -> dict:
         # The same months the officer sees, without utilisation: the chart needs
         # bills, payments and status, and none of it is the score.
         "history": [
-            {key: entry[key] for key in CARDHOLDER_MONTH_FIELDS}
+            {key: entry.get(key) for key in CARDHOLDER_MONTH_FIELDS}
             for entry in row.get("history") or []
         ],
     }

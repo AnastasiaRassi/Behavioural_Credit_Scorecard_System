@@ -479,12 +479,17 @@ def repayment_summary(history: Sequence[Mapping]) -> str:
 
 
 def _month(entry: Mapping) -> dict:
+    # A payment settles the month before's bill. Keyed so the model cannot set
+    # this month's payment against this month's bill, which once told a customer
+    # who had cleared every bill that he "paid US$0 on a bill of US$131".
     month = {
         "month": entry["label"],
         "repayment": entry["payment_status_reading"],
-        "bill": money(entry['bill_amount']),
-        "paid": money(entry['amount_paid']),
+        "statement_bill": money(entry['bill_amount']),
+        "paid_toward_previous_month_bill": money(entry['amount_paid']),
     }
+    if entry.get("previous_bill") is not None:
+        month["previous_month_bill"] = money(entry["previous_bill"])
     if entry.get("utilisation") is not None:
         month["share_of_limit_used"] = f"{entry['utilisation']:.0%}"
     return month

@@ -293,6 +293,9 @@ NEGLIGIBLE_CONCEPT = 0.02
 CLEARED_SHARE = 0.99  # a payment within 1% of the bill counts as clearing it
 AT_LIMIT_SHARE = 0.95
 INACTIVE_MONTHS = 2  # a balance in this many of six months or fewer reads as inactive
+UNUSED_SHARE = 0.05  # peak use below this reads as a card that has barely been used
+# Attributed to the model, not the population: we can say what it weighs, not why.
+COUNTED_AGAINST = "which this model counts against the account"
 
 
 def concept_of(feature: str) -> str:
@@ -313,7 +316,7 @@ def _join(parts: list[str]) -> str:
     return ", ".join(parts[:-1]) + " and " + parts[-1] if len(parts) > 1 else parts[0]
 
 
-def _repayment_status(row: pd.Series, raises: bool) -> str:
+def _repayment_status(row: pd.Series, raises: bool, effects: dict[str, float]) -> str:
     status = [int(row[f"PAY_{i}"]) for i in range(1, 7)]
     behind = sum(s > 0 for s in status)
     if behind:
@@ -330,11 +333,12 @@ def _repayment_status(row: pd.Series, raises: bool) -> str:
     return f"never behind in the last 6 months; {detail}"
 
 
-def _share_paid(row: pd.Series, raises: bool) -> str:
+def _share_paid(row: pd.Series, raises: bool, effects: dict[str, float]) -> str:
     ratios = [row[f"repay_ratio_{i}"] for i in range(1, 6)]
     owed = [r for r in ratios if pd.notna(r)]
     if not owed:
-        return "no bills to pay in the last 5 months"
+        # Without this, "no bills" next to a raising arrow was read as "paid no bills".
+        return "no bills were due in the last 5 months, so there is no repayment record to go on"
     cleared = sum(r >= CLEARED_SHARE for r in owed)
     unpaid = sum(r == 0 for r in owed)
     if len(owed) == 1:
@@ -349,17 +353,25 @@ def _share_paid(row: pd.Series, raises: bool) -> str:
     return text
 
 
-def _carrying_balance(row: pd.Series, raises: bool) -> str:
+def _carrying_balance(row: pd.Series, raises: bool, effects: dict[str, float]) -> str:
     months = int(row["pay_months_revolving"])
-    text = ("never carried part of a bill over" if months == 0
-            else f"carried part of the bill over in {months} of the last 6 months")
+    late = int(row["pay_months_late"])
+    if months == 0 and late:
+        # Status 0 means carried over within terms; months in arrears are coded
+        # above 0, so "never carried over" would read as praise for them.
+        text = (f"no bill was carried over within terms; unpaid amounts went into "
+                f"arrears instead in {late} of the last 6 months")
+    elif months == 0:
+        text = "never carried part of a bill over"
+    else:
+        text = f"carried part of the bill over in {months} of the last 6 months"
     gap = row["pay_to_bill_gap"]
     if gap > 0:
         text += f"; payments averaged {money(gap)} a month less than the bills"
     return text
 
 
-def _credit_in_use(row: pd.Series, raises: bool) -> str:
+def _credit_in_use(row: pd.Series, raises: bool, effects: dict[str, float]) -> str:
     used, remaining, peak = row["util_1"], row["remaining_credit"], row["util_max"]
     if pd.isna(used):
         return "share of the limit in use is not available"
@@ -370,10 +382,12 @@ def _credit_in_use(row: pd.Series, raises: bool) -> str:
     text = f"using {used:.0%} of the limit, with {money(remaining)} still free"
     if pd.notna(peak) and peak - used >= 0.10:
         text += f"; it peaked at {peak:.0%} in the last 6 months"
+    elif raises and pd.notna(peak) and peak < UNUSED_SHARE:
+        text += f"; the card has barely been used, {COUNTED_AGAINST}"
     return text
 
 
-def _account_size(row: pd.Series, raises: bool) -> str:
+def _account_size(row: pd.Series, raises: bool, effects: dict[str, float]) -> str:
     # Payment amounts are left out on purpose: next to the bill they read as
     # "you paid too little", which is the share-paid concept, not this one.
     active = sum(row[f"BILL_AMT{i}"] > 0 for i in range(1, 7))
@@ -388,29 +402,40 @@ def _account_size(row: pd.Series, raises: bool) -> str:
     return f"{text} ({why})"
 
 
-def _recent_direction(row: pd.Series, raises: bool) -> str:
+def _recent_direction(row: pd.Series, raises: bool, effects: dict[str, float]) -> str:
     # Compared on months behind, not raw codes: a code moving -2 to 0 is a new
     # balance, not a worse repayment.
     now, then = max(int(row["PAY_1"]), 0), max(int(row["PAY_6"]), 0)
     if now > then:
-        status = "further behind than 6 months ago"
+        status, improving = "further behind than 6 months ago", False
     elif now < then:
-        status = "less behind than 6 months ago"
+        status = ("caught up since 6 months ago" if now == 0
+                  else "still behind, though less than 6 months ago")
+        improving = True
     elif now == 0:
-        status = "not behind now or 6 months ago"
+        status, improving = "not behind now or 6 months ago", None
     else:
-        status = "as far behind as 6 months ago"
+        status, improving = "as far behind as 6 months ago", False
+
     trend = row["util_trend"]
-    if pd.isna(trend) or round(abs(trend) * 100) == 0:
-        return f"{status}; share of the limit in use unchanged"
-    direction = "up" if trend > 0 else "down"
-    return f"{status}; share of the limit in use {direction} {round(abs(trend) * 100)} points"
+    points = 0 if pd.isna(trend) else round(abs(trend) * 100)
+    usage = ("share of the limit in use unchanged" if points == 0
+             else f"share of the limit in use {'up' if trend > 0 else 'down'} {points} points")
+
+    status_effect = effects.get("pay_trend", 0.0) + effects.get("pay_worsening", 0.0)
+    usage_effect = effects.get("util_trend", 0.0)
+    # A fact that sounds good but pushes risk up is said so, or the arrow looks wrong.
+    if improving and status_effect > 0:
+        status += ", though this model still counts the repayment pattern against the account"
+    if points and trend < 0 and usage_effect > 0:
+        usage += f", {COUNTED_AGAINST}"
+    usage_leads = points and abs(usage_effect) > abs(status_effect)
+    clauses = [usage, status] if usage_leads else [status, usage]
+    return "; ".join(clauses)
 
 
-def _credit_limit(row: pd.Series, raises: bool) -> str:
-    why = ("lower limits go with more missed payments" if raises
-           else "higher limits go with fewer missed payments")
-    return f"a limit of {money(row['LIMIT_BAL'])} ({why})"
+def _credit_limit(row: pd.Series, raises: bool, effects: dict[str, float]) -> str:
+    return f"a limit of {money(row['LIMIT_BAL'])}"
 
 
 _SENTENCES = {
@@ -424,9 +449,15 @@ _SENTENCES = {
 }
 
 
-def describe_concept(concept: str, row: pd.Series, effect: float) -> str:
-    """One sentence for a concept, from the customer's own figures."""
-    return f"{CONCEPTS[concept]}: {_SENTENCES[concept](row, effect > 0)}"
+def describe_concept(concept: str, row: pd.Series, effect: float,
+                     part_effects: dict[str, float] | None = None) -> str:
+    """One sentence for a concept, from the customer's own figures.
+
+    `part_effects` lets the sentence lead with, and be honest about, the feature
+    that actually carries the concept's direction.
+    """
+    sentence = _SENTENCES[concept](row, effect > 0, part_effects or {})
+    return f"{CONCEPTS[concept]}: {sentence}"
 
 
 def concept_reasons(row: pd.Series, effects, columns, limit: int | None = None) -> list[Reason]:
@@ -450,7 +481,9 @@ def concept_reasons(row: pd.Series, effects, columns, limit: int | None = None) 
                 feature=key,
                 value=None,
                 effect=total,
-                description=describe_concept(key, row, total),
+                description=describe_concept(
+                    key, row, total, {p["feature"]: p["effect"] for p in parts[key]}
+                ),
                 parts=sorted(parts[key], key=lambda p: abs(p["effect"]), reverse=True),
             )
             for key, total in totals.items()

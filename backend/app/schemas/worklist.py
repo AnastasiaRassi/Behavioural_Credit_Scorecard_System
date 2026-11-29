@@ -35,6 +35,9 @@ class MonthEntry(BaseModel):
     payment_status_reading: str
     bill_amount: float
     amount_paid: float
+    previous_bill: float | None = Field(
+        default=None, description="The bill this month's payment settles; None for the oldest month"
+    )
     utilisation: float | None = Field(
         default=None, description="None when the credit limit is zero"
     )
@@ -219,6 +222,7 @@ class CardholderMonth(BaseModel):
     payment_status_reading: str
     bill_amount: float
     amount_paid: float
+    previous_bill: float | None = None
 
 
 class CardholderCoaching(BaseModel):
