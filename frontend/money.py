@@ -19,7 +19,7 @@ def money(value: float) -> str:
 
 def money_or_none(value: float | None) -> str:
     """A missing amount (no payment made) reads as a word, never US$0."""
-    return "None in six months" if value is None else money(value)
+    return "None" if value is None else money(value)
 
 
 def markdown_safe(text: str) -> str:
