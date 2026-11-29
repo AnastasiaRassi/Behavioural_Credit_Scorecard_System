@@ -23,9 +23,8 @@ ACCENT = "#4C8DF6"
 LOANA = "#00C588"
 LOANA_INK = "#073B2D"
 
-# Cardholder timeline: neon mint for what was paid, red for what was billed.
+# Cardholder timeline: neon mint for what was paid.
 PAID = "#00E699"
-BILLED = "#EF4444"
 
 BAND_COLOURS ={"Low": LOW, "Medium": MEDIUM, "High": HIGH}
 BAND_ICONS = {"Low": "🟢", "Medium": "🟡", "High": "🔴"}

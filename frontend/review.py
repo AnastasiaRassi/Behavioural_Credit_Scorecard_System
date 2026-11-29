@@ -123,14 +123,6 @@ def unread_by_customer(requests: list[dict]) -> dict[str, int]:
     return {item["customer_id"]: item["unread"] for item in conversations(requests)}
 
 
-def request_for(requests: list[dict], customer_id: str | None) -> dict | None:
-    """The oldest open request this customer has made, if any."""
-    for item in open_requests(requests):
-        if item["customer_id"] == customer_id:
-            return item
-    return None
-
-
 def card_data(request: dict, band: str | None, now: datetime) -> dict:
     """Everything one request card draws, with the wording settled."""
     note = request["reason"].strip()

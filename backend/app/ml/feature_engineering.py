@@ -159,11 +159,6 @@ def build_splits(seed: int = 42, blind: bool = True):
     return frames, labels, audits
 
 
-def age_band(age: int | float) -> str:
-    """Label an age into the bands used by the fairness audit."""
-    return str(pd.cut([age], AGE_BANDS, labels=AGE_LABELS)[0])
-
-
 def describe_pay_status(value: int) -> str:
     """Human-readable repayment status for explanations shown to users."""
     if value in PAY_STATUS_LABELS:

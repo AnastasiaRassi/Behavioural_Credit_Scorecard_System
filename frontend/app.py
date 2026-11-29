@@ -37,8 +37,6 @@ from views import cardholder, officer, sign_in  # noqa: E402
 SESSION_KEY = "session"
 ICON_PATH = HERE / "assets" / "credit-logo-icon-transparent.png"
 
-ICONS = {"officer": "🧑‍💼", "engineer": "🔬", "cardholder": "💳"}
-
 LABELS = {
     "officer": "Loan officer",
     "engineer": "ML engineer",

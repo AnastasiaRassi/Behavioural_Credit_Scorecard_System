@@ -81,17 +81,6 @@ def test_conversations_group_open_messages_per_customer():
     assert review.unread_by_customer(requests) == {"1": 2, "2": 1}
 
 
-def test_request_for_finds_the_customers_open_request_only():
-    requests = [
-        _request("a", customer_id="1", status="resolved", days=8),
-        _request("b", customer_id="1", days=2),
-        _request("c", customer_id="2", days=1),
-    ]
-    assert review.request_for(requests, "1")["request_id"] == "b"
-    assert review.request_for(requests, "3") is None
-    assert review.request_for(requests, None) is None
-
-
 def test_card_data_names_an_unnamed_customer_by_account_and_flags_long_notes():
     long_note = "I paid late once. " * 20
     item = {

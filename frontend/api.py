@@ -413,11 +413,6 @@ def cardholder(customer_id: str, token: str) -> dict:
     return _request(f"/cardholders/{customer_id}", token=token)
 
 
-def open_review_request(customer_id: str, token: str) -> dict | None:
-    """This cardholder's open request for a human review, or None. Never cached."""
-    return _request(f"/cardholders/{customer_id}/review-request", token=token)
-
-
 def report_issue(token: str, kind: str, details: str) -> dict:
     """Store a problem or feedback from the signed-in person. Never cached."""
     return _request("/issue-reports", payload={"kind": kind, "details": details}, token=token)

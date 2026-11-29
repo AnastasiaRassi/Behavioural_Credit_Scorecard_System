@@ -13,13 +13,6 @@ import streamlit as st
 from money import html_safe
 from theme import BAND_ICONS
 
-# The two directions a reason can pull. Not the risk-band traffic light: these
-# say which way a number moved a score, not how risky the customer is.
-HELPS = "#2F6DA3"
-HURTS = "#D97706"
-
-BAND_TONE = {"Low": "#2F7A52", "Medium": "#D97706", "High": "#DC2626"}
-
 
 def flatten(markup: str) -> str:
     """One line, no indentation, so Markdown leaves the HTML alone."""

@@ -48,7 +48,7 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 from xgboost import XGBClassifier
 
-from app.ml.feature_engineering import PROTECTED, build_splits, project_root
+from app.ml.feature_engineering import build_splits, project_root
 from app.ml.segmentation import Segmenter
 from app.ml.train import HYPERPARAMETERS
 

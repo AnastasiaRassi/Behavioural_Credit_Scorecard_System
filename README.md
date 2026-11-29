@@ -35,9 +35,7 @@ Final Year Project (TM471), Arab Open University Lebanon.
 | Fairness | Disparate impact 0.88 to 0.99 across the four protected attributes (all pass the four-fifths rule) |
 
 Metrics come from a held-out 4,500-customer test split that informed no modelling decision.
-Protected attributes are excluded from the model's inputs and kept only for auditing. Full
-results, studies and known limitations are in [docs/RESEARCH_NOTES.md](docs/RESEARCH_NOTES.md)
-and [docs/REPORT_FINDINGS.md](docs/REPORT_FINDINGS.md).
+Protected attributes are excluded from the model's inputs and kept only for auditing.
 
 ## Architecture
 
@@ -204,7 +202,6 @@ credit_risk_system/
 │   └── tests/
 ├── frontend/             # Streamlit app: views/ (officer, cardholder, sign-in), tabs/ (engineer)
 ├── notebooks/            # 01 data prep, 02 modelling, 03 segmentation, 04 studies, 05 multiplicity
-├── docs/                 # Status, conventions, research notes, design spec
 ├── data/raw/             # Dataset (not committed)
 ├── docker-compose.yml
 ├── Dockerfile
@@ -224,13 +221,6 @@ python -m app.ml.multiplicity           # predictive multiplicity
 
 Run the notebooks in numeric order on the **Python (credit-risk)** kernel
 (`python -m ipykernel install --user --name credit-risk --display-name "Python (credit-risk)"`).
-
-## Documentation
-
-- [docs/RESEARCH_NOTES.md](docs/RESEARCH_NOTES.md): scope, research question, studies, method, known gaps
-- [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md): definition of done and current status
-- [docs/CODE_CONVENTIONS.md](docs/CODE_CONVENTIONS.md): code style and the artifact contract
-- [docs/frontend_ml_engineer_view.md](docs/frontend_ml_engineer_view.md): ML engineer screen design
 
 ## References
 

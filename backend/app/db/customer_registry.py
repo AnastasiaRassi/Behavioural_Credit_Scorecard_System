@@ -188,12 +188,6 @@ def give_login(
     return user
 
 
-def display_name_for(session: Session, customer_id: uuid.UUID) -> str | None:
-    """A customer's name, or None if there is no such customer."""
-    customer = session.get(Customer, customer_id)
-    return None if customer is None else customer.user.display_name
-
-
 def customers_by_account_number(
     session: Session, account_numbers: Sequence[str]
 ) -> dict[str, Customer]:

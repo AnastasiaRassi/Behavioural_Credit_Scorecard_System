@@ -14,7 +14,7 @@ import uuid
 
 import pytest
 
-from app.ai import assistant, coaching, guardrails, llm_client
+from app.ai import assistant, coaching, llm_client
 from app.ml import worklist
 from tests.test_coaching import STRESSED
 

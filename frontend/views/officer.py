@@ -35,7 +35,6 @@ import review
 from components import BAND_ICONS
 from money import markdown_safe, money, money_or_none
 from ui import customer_mode, insights, loana, nav, thread
-from ui.profile import initials
 from ui.components import card_head, quote, show, stylesheet
 from views import prediction
 from views.cardholder import ACTIONABLE
@@ -89,8 +88,6 @@ EMPTY_WORKLIST = (
 )
 # TriageFilter's default limit.
 PAGE_SIZE = 10
-# api.search_customers' default page size.
-SEARCH_LIMIT = 25
 # Seconds per word when Loana's text types itself out.
 TYPING_DELAY = 0.025
 

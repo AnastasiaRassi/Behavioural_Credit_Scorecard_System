@@ -23,8 +23,7 @@ import streamlit as st
 
 import api
 import review
-import theme
-from money import CURRENCY, markdown_safe, money, money_or_none, to_usd
+from money import markdown_safe, money, money_or_none
 from ui import insights, loana, nav, thread
 from ui.components import show, stylesheet
 from views import prediction

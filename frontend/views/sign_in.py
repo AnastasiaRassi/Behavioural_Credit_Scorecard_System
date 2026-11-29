@@ -33,14 +33,6 @@ REJECTED = "That email and password don't match. Check both and try again."
 PENDING_KEY = "signin_pending"
 ERROR_KEY = "signin_error"
 
-_CHEVRON = """
-<svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden="true"
-     xmlns="http://www.w3.org/2000/svg">
-<path d="M2.6 4.6 L6 8 L9.4 4.6" stroke="currentColor" stroke-width="1.6"
-stroke-linecap="round" stroke-linejoin="round"/>
-</svg>
-"""
-
 _ALERT_ICON = """
 <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true"
      xmlns="http://www.w3.org/2000/svg">
