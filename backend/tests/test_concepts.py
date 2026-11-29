@@ -86,6 +86,15 @@ def test_improving_facts_that_raise_risk_say_so():
     assert "counts against the account" in text
 
 
+def test_falling_behind_leads_when_falling_credit_use_also_raises_risk():
+    # Lara's pattern: further behind, limit use falling, and the use drop weighs more.
+    row = _row(PAY_1=2, PAY_2=0, PAY_3=0, PAY_4=0, PAY_5=0, PAY_6=0,
+               BILL_AMT1=15_000, BILL_AMT6=25_000)
+    text = _reasons(row, {"util_trend": 0.2, "pay_trend": 0.1})["recent_direction"].description
+    assert text.startswith("Recent direction: further behind than 6 months ago; the model also counts the")
+    assert text.endswith("drop in credit use against the account")
+
+
 def test_arrears_are_not_praised_as_never_carrying_a_balance():
     row = _row(**{p: 2 for p in PAY})
     text = _reasons(row, {"pay_months_revolving": 0.05})["carrying_balance"].description

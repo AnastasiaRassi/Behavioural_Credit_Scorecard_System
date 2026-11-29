@@ -400,7 +400,11 @@ def _recent_direction(row: pd.Series, raises: bool, effects: dict[str, float]) -
     # A fact that sounds good but pushes risk up is said so, or the arrow looks wrong.
     if improving and status_effect > 0:
         status += ", though this model still counts the repayment pattern against the account"
-    if points and trend < 0 and usage_effect > 0:
+    falling_use_counted = points and trend < 0 and usage_effect > 0
+    if falling_use_counted and improving is False and status_effect > 0:
+        # Both raise the risk: open with the arrears, which read the way the arrow points.
+        return f"{status}; the model also counts the {points}-point drop in credit use against the account"
+    if falling_use_counted:
         usage += f", {COUNTED_AGAINST}"
     usage_leads = points and abs(usage_effect) > abs(status_effect)
     clauses = [usage, status] if usage_leads else [status, usage]
