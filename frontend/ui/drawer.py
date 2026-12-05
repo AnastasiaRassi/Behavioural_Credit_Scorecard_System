@@ -8,8 +8,8 @@ from collections.abc import Callable
 
 import streamlit as st
 
-from ui import nav, profile
 from theme import set_variables, stylesheet
+from ui import nav, profile
 
 PANEL_KEY = "nav_panel"
 TOGGLE_KEY = "nav_toggle"

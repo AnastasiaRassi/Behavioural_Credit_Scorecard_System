@@ -12,10 +12,9 @@ import streamlit as st
 
 import api
 from config import CURRENCY_CODE
-from ui import profile
 from theme import stylesheet
-from ui.components import flatten, show
-from ui.errors import guard
+from ui import profile
+from ui.components import flatten, guard, show
 from ui.formatting import html_safe, to_usd
 
 CHANNELS = ("Online banking", "Mobile app", "Auto-debit", "ATM", "Branch")

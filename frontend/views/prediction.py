@@ -14,9 +14,8 @@ import streamlit as st
 
 import api
 import theme
-from theme import BAND_ICONS
+from theme import BAND_ICONS, stylesheet
 from ui import customer_mode, insights, loana, nav
-from theme import stylesheet
 from ui.components import flatten, show
 from ui.formatting import html_safe
 

@@ -4,8 +4,7 @@ import streamlit as st
 import api
 from theme import stylesheet
 from ui import nav, review, thread
-from ui.components import show
-from ui.errors import guard
+from ui.components import guard, show
 from views.officer import state
 from views.officer.state import NOTICE_KEY
 

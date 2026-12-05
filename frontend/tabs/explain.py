@@ -11,7 +11,7 @@ import api
 import theme
 from components import BAND_ICONS, thought
 from explanations import DEEP
-from ui.errors import guard
+from ui.components import guard
 
 TOP_N = 20
 SHOWN_REASONS = 8

@@ -10,8 +10,8 @@ from html import escape
 import streamlit as st
 from streamlit.delta_generator import DeltaGenerator
 
-from ui import nav
 from theme import stylesheet
+from ui import nav
 from ui.components import flatten, show
 
 MODE_KEY = "officer_customer_mode"

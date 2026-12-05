@@ -2,7 +2,7 @@
 import streamlit as st
 
 import api
-from ui.errors import guard
+from ui.components import guard
 
 # Keep equal to ISSUE_KINDS in backend/app/db/models/issues.py, which validates it.
 ISSUE_KINDS = ("Something is broken", "Something looks wrong", "Feedback or idea")

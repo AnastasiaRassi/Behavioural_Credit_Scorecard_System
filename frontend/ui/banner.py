@@ -5,8 +5,8 @@ from pathlib import Path
 
 import streamlit as st
 
-from ui import drawer, nav, profile
 from theme import stylesheet
+from ui import drawer, nav, profile
 from views import officer
 
 ICON_PATH = Path(__file__).resolve().parent.parent / "assets" / "credit-logo-icon-transparent.png"

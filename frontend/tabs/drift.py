@@ -10,7 +10,7 @@ import streamlit as st
 import api
 import theme
 from components import thought
-from ui.errors import guard
+from ui.components import guard
 
 WATCH = 0.10
 SIGNIFICANT = 0.25

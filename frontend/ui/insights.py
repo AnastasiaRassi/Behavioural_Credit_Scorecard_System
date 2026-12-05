@@ -11,8 +11,8 @@ import streamlit as st
 
 import theme
 from config import CURRENCY
-from ui import loana
 from theme import stylesheet
+from ui import loana
 from ui.components import flatten, show
 from ui.formatting import to_usd
 

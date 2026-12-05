@@ -4,9 +4,17 @@ from collections.abc import Callable
 import streamlit as st
 
 import api
-from tabs import drift, explain, fairness, performance, registry, segmentation, threshold
+from tabs import (
+    drift,
+    explain,
+    fairness,
+    performance,
+    registry,
+    segmentation,
+    threshold,
+)
 from theme import stylesheet
-from ui.errors import guard
+from ui.components import guard
 
 TABS = (
     ("Performance", performance.render),

@@ -6,7 +6,7 @@ import pandas as pd
 import streamlit as st
 
 import api
-from ui.errors import guard
+from ui.components import guard
 
 
 def render() -> None:

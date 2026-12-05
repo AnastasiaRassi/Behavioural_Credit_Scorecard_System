@@ -5,7 +5,7 @@ import streamlit as st
 import api
 from components import BAND_ICONS
 from ui import review
-from ui.errors import guard
+from ui.components import guard
 from ui.formatting import markdown_safe, money
 from views.officer import state
 from views.officer.state import (

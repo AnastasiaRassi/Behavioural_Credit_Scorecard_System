@@ -4,7 +4,7 @@ import re
 import streamlit as st
 
 import api
-from ui.errors import guard
+from ui.components import guard
 from ui.formatting import markdown_safe
 from views.officer import state, worklist
 from views.officer.state import (

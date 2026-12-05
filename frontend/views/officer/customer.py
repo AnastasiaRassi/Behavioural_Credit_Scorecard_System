@@ -7,8 +7,7 @@ import streamlit as st
 import api
 from theme import stylesheet
 from ui import customer_mode, insights, review
-from ui.components import show
-from ui.errors import guard
+from ui.components import guard, show
 from ui.formatting import markdown_safe, money, money_or_none
 from views import prediction
 from views.officer import state

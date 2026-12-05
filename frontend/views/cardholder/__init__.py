@@ -23,7 +23,7 @@ import streamlit as st
 
 import api
 from ui import loana, nav, transactions
-from ui.errors import guard
+from ui.components import guard
 from views.cardholder import assistant, dashboard, human_review
 
 NOT_SCORED = (
