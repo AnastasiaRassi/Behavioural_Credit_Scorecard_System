@@ -1,7 +1,7 @@
 """The dashboard's look, applied once at startup.
 
-palette.py names the colours, charts.py styles Altair, styles.py injects the CSS,
-and each area of the screen has its own .css file beside them.
+palette.py names the colours, charts.py styles Altair, styles.py loads the CSS
+from frontend/styles/ (one .css file per area of the screen).
 """
 from theme import charts  # noqa: F401  registers the Altair theme
 from theme.palette import (
@@ -21,4 +21,4 @@ from theme.palette import (
     SURFACE,
     TEXT,
 )
-from theme.styles import apply
+from theme.styles import apply, image_uri, set_variables, stylesheet

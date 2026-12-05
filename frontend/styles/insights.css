@@ -6,6 +6,11 @@
     background: #FFFFFF; border-radius: 14px; border-top: 4px solid #00A669;
     padding: 0.8rem 1rem; box-shadow: 0 4px 16px rgba(28, 25, 23, 0.06); margin-bottom: 0.9rem;
 }
+/* Top edge in the palette's meaning: band colour, or the neutral accent. */
+.insight-tile.tone-low { border-top-color: var(--ct-low); }
+.insight-tile.tone-medium { border-top-color: var(--ct-medium); }
+.insight-tile.tone-high { border-top-color: var(--ct-high); }
+.insight-tile.tone-accent { border-top-color: var(--ct-accent); }
 .insight-tile-label { font-size: 0.9rem; font-weight: 700; color: #475569; }
 .insight-tile-value { font-size: 1.6rem; font-weight: 750; color: #0F172A; }
 .st-key-insight_status, .st-key-insight_use, .st-key-insight_repaid, .st-key-insight_amounts {

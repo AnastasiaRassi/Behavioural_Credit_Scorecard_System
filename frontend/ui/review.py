@@ -3,7 +3,9 @@
 A review request is a customer asking a person to look again at the model's rating.
 The shapes here are the ones `api.review_requests()` returns.
 """
-from datetime import datetime, timezone
+from datetime import datetime
+
+from ui.formatting import parse_time
 
 OPEN_STATUSES = ("pending", "in_review")
 ACTIONS = {
@@ -27,11 +29,29 @@ REQUEST_TAGS = {
 
 NOTE_PREVIEW_CHARS = 140
 
-
-def parse_time(value: str) -> datetime:
-    """An ISO timestamp as an aware UTC datetime; a naive one is taken as UTC."""
-    moment = datetime.fromisoformat(value)
-    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+# Features a cardholder can act on this month; the officer screen checks reasons
+# against it. A reason they cannot change is not advice, it is an accusation.
+ACTIONABLE = {
+    "PAY_1": "Bring the account up to date before the next statement.",
+    "PAY_2": "Clearing the older arrears first stops them compounding.",
+    "pay_max": "Catching up the worst month has the largest effect.",
+    "pay_mean": "Steadily catching up across the months helps most.",
+    "pay_months_late": "Each month brought up to date lowers the risk.",
+    "months_zero_payment": "Making any payment is much better than none.",
+    "PAY_AMT1": "Paying more than the minimum this month helps most.",
+    "remaining_credit": "Keeping some credit free gives you room to absorb a bill.",
+    "util_1": "Bringing the balance below about 70% of the limit helps.",
+    "util_mean": "Lowering the balance over a few months helps steadily.",
+    "util_max": "Try not to run the card close to its limit.",
+    "repay_ratio_1": "Paying a larger share of the statement each month helps.",
+    "repay_ratio_min": "Avoid months where only a small part of the bill is paid.",
+    "pay_to_bill_gap": "Closing the gap between what you spend and what you repay helps.",
+    # Concept reasons. Account size, recent direction and the limit are not on the list.
+    "repayment_status": "Bring the account up to date before the next statement.",
+    "share_paid": "Paying a larger share of each bill helps most.",
+    "carrying_balance": "Clearing the bill in full, rather than carrying part over, helps.",
+    "credit_in_use": "Keeping the balance well below the limit gives you room to absorb a bill.",
+}
 
 
 def waiting_text(requested_at: str, now: datetime) -> str:
@@ -145,7 +165,3 @@ def unchangeable_reason(reasons: list[dict], actionable: set[str]) -> str | None
         if reason.get("effect", 0) > 0:
             return None if reason["feature"] in actionable else reason["description"]
     return None
-
-
-def format_time(value: str) -> str:
-    return parse_time(value).strftime("%d %b %Y, %H:%M")

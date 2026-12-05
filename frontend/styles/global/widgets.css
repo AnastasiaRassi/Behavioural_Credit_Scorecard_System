@@ -1,7 +1,7 @@
 /* Every screen: layout, type scale, Streamlit's widgets and the risk arrows. */
 /* Shorter run-in at the top. The page uses the full width: the cardholder screen is
    two columns, and a 1180px cap left the copilot column too narrow to read. The
-   sign-in page sets its own width (ui/auth.css). */
+   sign-in page sets its own width (styles/auth.css). */
 [data-testid="stMainBlockContainer"] {
     padding-top: 3rem;
     padding-bottom: 2rem;
@@ -118,3 +118,8 @@ hr { border-color: var(--ct-grid) !important; opacity: 1; }
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 4px 12px rgba(0, 0, 0, 0.04);
 }
 [data-testid="stMainBlockContainer"] hr { margin: 1.75rem 0; }
+
+/* Text in a band colour (tabs/explain.py): the verdict and the reason arrows. */
+.text-low { color: var(--ct-low); }
+.text-medium { color: var(--ct-medium); }
+.text-high { color: var(--ct-high); }

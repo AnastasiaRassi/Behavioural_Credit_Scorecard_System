@@ -5,28 +5,18 @@ fixed panel below the banner. Its look is in drawer.css.
 """
 import html
 from collections.abc import Callable
-from pathlib import Path
 
 import streamlit as st
 
 from ui import nav, profile
+from theme import set_variables, stylesheet
 
-CSS = Path(__file__).with_name("drawer.css")
 PANEL_KEY = "nav_panel"
 TOGGLE_KEY = "nav_toggle"
 SIGN_OUT_KEY = "nav_sign_out"
 FOOTER_KEY = "nav_footer"
 
-# Keep equal to the panel width in drawer.css. Wide screens shift the page right to
-# make room; narrow ones let the panel overlay it.
 BADGE_CAP = 99
-WIDTH_PX = 320
-_PUSH = f"""<style>
-@media (min-width: 900px) {{
-  :root {{ --nav-pad: {WIDTH_PX + 32}px; }}
-  [data-testid="stMainBlockContainer"] {{ padding-left: {WIDTH_PX + 32}px !important; }}
-}}
-</style>"""
 
 
 def render(
@@ -43,7 +33,7 @@ def render(
     `items` are the role's views above Profile. `customer_label` adds an indented
     entry under the first one: the customer an officer has opened.
     """
-    st.markdown(f"<style>{CSS.read_text(encoding='utf-8')}</style>", unsafe_allow_html=True)
+    stylesheet("drawer.css")
     is_open = nav.drawer_is_open()
     st.button(
         ":material/close:" if is_open else ":material/menu:",
@@ -51,7 +41,7 @@ def render(
         help="Close menu" if is_open else "Open menu",
     )
     if is_open:
-        st.markdown(_PUSH, unsafe_allow_html=True)
+        stylesheet("drawer_open.css")
         _panel(display_name, role_label, on_sign_out, items, customer_label, on_close_customer, messages_badge,
                conversation_label, on_close_conversation)
 
@@ -68,10 +58,7 @@ def _panel(
     if messages_badge:
         # A button label can't hold markup, so the bubble is drawn by CSS.
         shown = "99+" if messages_badge > BADGE_CAP else messages_badge
-        st.markdown(
-            f'<style>.st-key-nav_{nav.CHAT} button::after{{content:"{shown}"}}</style>',
-            unsafe_allow_html=True,
-        )
+        set_variables(nav_badge=f'"{shown}"')
     with st.container(key=PANEL_KEY):
         st.markdown(
             f'<div class="nav-user"><div class="nav-badge">'

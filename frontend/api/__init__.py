@@ -14,7 +14,6 @@ from .cardholders import (
     cardholder, cardholder_thread, chat, recourse, report_issue, request_prediction,
     request_review,
 )
-from .client import guard
 from .engineer import (
     config, cost_curves, drift, explain, fairness, fairness_verdict, four_fifths, health,
     importance, nearest_sweep_row, performance, registry, segments, sweep,

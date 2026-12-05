@@ -25,7 +25,7 @@
 .case-sign { margin-top: 0.5rem; font-size: 0.8rem; color: var(--ct-muted); }
 .thread-empty { color: var(--ct-caption); font-style: italic; margin: 0.4rem 0 0.8rem; }
 
-/* Review requests (views/cardholder.py): header, scrolling record and request form
+/* Review requests (views/cardholder/): header, scrolling record and request form
    in one rounded card. */
 .st-key-chat_card {
     width: 100%; max-width: 920px; gap: 0; overflow: hidden;

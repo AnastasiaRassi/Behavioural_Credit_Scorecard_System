@@ -10,6 +10,7 @@ import streamlit as st
 import api
 import theme
 from components import thought
+from ui.errors import guard
 
 WATCH = 0.10
 SIGNIFICANT = 0.25
@@ -20,7 +21,7 @@ def render() -> None:
         drift = api.drift()
         performance = api.performance()
     except api.ServiceUnavailable as exception:
-        api.guard(exception)
+        guard(exception)
         return
 
     _population(drift)

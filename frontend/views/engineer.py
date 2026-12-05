@@ -5,7 +5,8 @@ import streamlit as st
 
 import api
 from tabs import drift, explain, fairness, performance, registry, segmentation, threshold
-from ui.components import stylesheet
+from theme import stylesheet
+from ui.errors import guard
 
 TABS = (
     ("Performance", performance.render),
@@ -25,7 +26,7 @@ def screen(session: dict, header: Callable[[], None]) -> None:
         settings = api.config()
         colour, label, reason = api.health()
     except api.ServiceUnavailable as exception:
-        api.guard(exception)
+        guard(exception)
         return
 
     left, right = st.columns([3, 1])

@@ -6,8 +6,9 @@ are typed by people.
 """
 from html import escape
 
-import review
+from ui import review
 from ui.components import flatten, show
+from ui.formatting import format_time
 
 EMPTY = {
     "cardholder": "No requests yet. Submit one below.",
@@ -35,7 +36,7 @@ def status_chip(entries: list[dict]) -> str:
 
 
 def _card(entry: dict, viewer: str) -> str:
-    when = escape(review.format_time(entry["at"]))
+    when = escape(format_time(entry["at"]))
     author = escape(entry["author"])
 
     if entry["kind"] == "decision":

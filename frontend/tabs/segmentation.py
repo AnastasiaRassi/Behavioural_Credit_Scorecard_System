@@ -6,6 +6,7 @@ import pandas as pd
 import streamlit as st
 
 import api
+from ui.errors import guard
 
 
 def render() -> None:
@@ -13,7 +14,7 @@ def render() -> None:
     try:
         data = api.segments()
     except api.ServiceUnavailable as exception:
-        api.guard(exception)
+        guard(exception)
         return
 
     st.caption(

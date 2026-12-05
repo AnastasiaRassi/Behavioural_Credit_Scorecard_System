@@ -1,5 +1,5 @@
-/* Cardholder dashboard: status banner and history card (views/cardholder.py). */
-/* Cardholder status banner (views/cardholder.py): the tone follows the risk. */
+/* Cardholder dashboard: status banner and history card (views/cardholder/). */
+/* Cardholder status banner (views/cardholder/): the tone follows the risk. */
 div.account-alert {
     padding: 0.9rem 1.1rem;
     border-radius: 12px;
@@ -14,7 +14,7 @@ div.account-alert--high { background: #FEF2F2; color: #991B1B; border-color: #FE
 div.account-alert--medium { background: #FFFBEB; color: #92400E; border-color: #FDE68A; border-left-color: #D97706; }
 div.account-alert--good { background: #ECFDF5; color: #065F46; border-color: #A7F3D0; border-left-color: #059669; }
 
-/* Cardholder timeline card (views/cardholder.py). */
+/* Cardholder timeline card (views/cardholder/). */
 .st-key-history_card {
     background: #FFFFFF;
     border-radius: 18px;

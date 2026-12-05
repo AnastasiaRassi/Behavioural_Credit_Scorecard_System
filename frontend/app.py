@@ -22,8 +22,9 @@ if str(HERE) not in sys.path:
 
 import theme  # noqa: E402
 from auth.session import attempt, current_session, sign_out  # noqa: E402
+from logging_config import configure_logging  # noqa: E402
 from ui import banner, location, nav, profile, report  # noqa: E402
-from ui.components import stylesheet  # noqa: E402
+from theme import stylesheet  # noqa: E402
 from views import cardholder, engineer, officer, sign_in  # noqa: E402
 
 # Each takes the session and a `header` that draws the banner: the officer and
@@ -67,5 +68,6 @@ st.set_page_config(
     initial_sidebar_state="collapsed",
 )
 
+configure_logging()
 theme.apply()
 main()

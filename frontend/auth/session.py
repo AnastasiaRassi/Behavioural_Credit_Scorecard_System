@@ -12,10 +12,10 @@ from auth import browser
 from ui import nav, profile
 from views import sign_in
 
-SESSION_KEY = "session"
-CLEAR_COOKIE_KEY = "clear_session_cookie"
-RESTORE_TRIED_KEY = "session_restore_tried"
-JUST_SIGNED_IN_KEY = "just_signed_in"
+SESSION_KEY = "session" #dict key storing the session in st.session_state
+CLEAR_COOKIE_KEY = "clear_session_cookie" # true during user log out
+RESTORE_TRIED_KEY = "session_restore_tried" # true after attempting to restore a session
+JUST_SIGNED_IN_KEY = "just_signed_in" # true during user sign in
 
 
 def current_session(on_restore: Callable[[dict], None]) -> dict | None:
@@ -26,6 +26,8 @@ def current_session(on_restore: Callable[[dict], None]) -> dict | None:
     """
     session = st.session_state.get(SESSION_KEY)
     handing_over = False
+
+    # if session is none and the user has just logged out (CLEAR_COOKIE_KEY true), clear the token cookie
     if session is None and st.session_state.pop(CLEAR_COOKIE_KEY, False):
         browser.clear_token()
     elif session is None and not st.session_state.get(RESTORE_TRIED_KEY):

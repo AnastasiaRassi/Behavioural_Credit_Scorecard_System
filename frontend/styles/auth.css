@@ -1,5 +1,5 @@
-/* The sign-in screen. Injected by ui/auth_style.py, which fills in __BACKDROP__
-   (the dashboard's mesh gradient) and __LOGO__.
+/* The sign-in screen. theme.stylesheet inlines the __BACKDROP__, __LOGO__ and
+   __PHOTO__ images; each is declared once here so the markup carries one copy.
 
    Every rule that touches a Streamlit element is held behind
    `body:has(.st-key-signin_card)`: the card only exists while this screen is
@@ -18,6 +18,8 @@
     --alert-edge: #B4442E;
     --alert-wash: #FBEFEC;
     --font: "Archivo", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    --brand-logo: url("__LOGO__");
+    --login-photo: url("__PHOTO__");
 }
 
 /* --- canvas: the dashboard's gradient, full viewport -------------------- */

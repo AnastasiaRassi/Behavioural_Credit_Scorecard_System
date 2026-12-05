@@ -9,8 +9,9 @@ import streamlit as st
 
 import api
 import theme
-from components import BAND_COLOURS, BAND_ICONS, thought
+from components import BAND_ICONS, thought
 from explanations import DEEP
+from ui.errors import guard
 
 TOP_N = 20
 SHOWN_REASONS = 8
@@ -122,7 +123,7 @@ def _single_prediction() -> None:
     try:
         result = api.explain(customer)
     except api.ServiceUnavailable as exception:
-        api.guard(exception)
+        guard(exception)
         return
 
     _result(result)
@@ -187,7 +188,7 @@ def _result(result: dict) -> None:
     band = result["risk_band"]
     st.markdown(
         f"### {result['probability']:.1%} &nbsp; "
-        f"<span style='color:{BAND_COLOURS[band]}'>"
+        f"<span class='text-{band.lower()}'>"
         f"{BAND_ICONS[band]} {band.upper()} RISK</span>",
         unsafe_allow_html=True,
     )
@@ -201,9 +202,9 @@ def _result(result: dict) -> None:
     for reason in result["reasons"][:SHOWN_REASONS]:
         raises = reason["raises_risk"]
         arrow = "▲" if raises else "▼"
-        colour = theme.HIGH if raises else theme.LOW
+        tone = "high" if raises else "low"
         st.markdown(
-            f"<span style='color:{colour}'>{arrow}</span> {reason['description']} "
+            f"<span class='text-{tone}'>{arrow}</span> {reason['description']} "
             f"&nbsp; <code>{reason['effect']:+.3f}</code>",
             unsafe_allow_html=True,
         )

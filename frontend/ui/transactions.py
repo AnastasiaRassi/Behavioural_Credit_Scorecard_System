@@ -3,7 +3,7 @@
 Each row is a month with a recorded payment (`history[].amount_paid`), newest first.
 All six months show; the model predicts the next one. The dataset has no
 account ids or channels, so those are invented but seeded by the customer id and
-month, so they stay stable between reloads. Styles are in ui/transactions.css.
+month, so they stay stable between reloads. Styles are in styles/transactions.css.
 """
 import random
 from html import escape
@@ -11,12 +11,14 @@ from html import escape
 import streamlit as st
 
 import api
-from money import html_safe, to_usd
+from config import CURRENCY_CODE
 from ui import profile
-from ui.components import flatten, show, stylesheet
+from theme import stylesheet
+from ui.components import flatten, show
+from ui.errors import guard
+from ui.formatting import html_safe, to_usd
 
 CHANNELS = ("Online banking", "Mobile app", "Auto-debit", "ATM", "Branch")
-CURRENCY_CODE = "USD"
 COLUMNS = ("Month", "Reference", "Description", "Account ID", "Amount", "Direction", "Currency")
 
 
@@ -53,7 +55,7 @@ def render_page(session: dict, customer_id: str) -> None:
     try:
         history = api.cardholder(customer_id, session["token"]).get("history") or []
     except api.ServiceUnavailable as exception:
-        api.guard(exception)
+        guard(exception)
         return
     stylesheet("transactions.css")
     masked, card_id = card_for(customer_id)

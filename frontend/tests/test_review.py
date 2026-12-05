@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-import review
+from ui import review
 
 NOW = datetime(2026, 11, 7, 12, 0, tzinfo=timezone.utc)
 
@@ -154,7 +154,7 @@ def _account(behind: int, latest: int, flagged: bool = True) -> dict:
 
 
 def test_banner_wording_follows_how_far_behind_the_account_is():
-    from views.cardholder import banner_copy
+    from views.cardholder.dashboard import banner_copy
 
     tone, title, body = banner_copy(_account(6, 2))
     assert title == "Your account is seriously behind"

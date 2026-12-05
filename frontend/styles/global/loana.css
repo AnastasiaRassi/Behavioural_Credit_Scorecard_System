@@ -19,6 +19,7 @@
     border-radius: 999px;
     background-color: #FFFFFF !important;
     opacity: 1 !important;
+    background-image: url("__AVATAR__");
     background-size: auto 100%;
     background-repeat: no-repeat;
     background-position: right 8px center;
@@ -50,8 +51,8 @@
     right: 1.5rem;
     bottom: 1.5rem;
     z-index: 1000;
-    /* The variables are set by the resize arrow (ui/loana_resize.js). */
-    /* The caps keep the arrow clear of the menu drawer (ui/drawer.css) on the left
+    /* The variables are set by the resize arrow (js/loana_resize.js). */
+    /* The caps keep the arrow clear of the menu drawer (styles/drawer.css) on the left
        and the 84px page header on top; either one would cover it. */
     width: min(var(--loana-w, 460px), max(340px, calc(100vw - 1.5rem - 350px)), calc(100vw - 3rem));
     height: min(var(--loana-h, 760px), calc(100vh - 84px - 2.25rem));

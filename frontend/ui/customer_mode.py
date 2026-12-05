@@ -3,7 +3,7 @@
 One customer page with two modes rather than two drawer entries, so the risk
 analysis always sits under the customer it belongs to. The header is a tab bar
 and `panel()` is the surface the active tab opens onto; draw them one after the
-other. Styles are in ui/customer_header.css.
+other. Styles are in styles/customer_header.css.
 """
 from html import escape
 
@@ -11,7 +11,8 @@ import streamlit as st
 from streamlit.delta_generator import DeltaGenerator
 
 from ui import nav
-from ui.components import flatten, show, stylesheet
+from theme import stylesheet
+from ui.components import flatten, show
 
 MODE_KEY = "officer_customer_mode"
 

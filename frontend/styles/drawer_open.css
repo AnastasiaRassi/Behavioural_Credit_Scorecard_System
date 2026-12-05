@@ -1,0 +1,6 @@
+/* Only while the drawer is open. Wide screens shift the page right to make room
+   for the 320px panel (drawer.css); narrow ones let the panel overlay it. */
+@media (min-width: 900px) {
+    :root { --nav-pad: 352px; }
+    [data-testid="stMainBlockContainer"] { padding-left: 352px !important; }
+}

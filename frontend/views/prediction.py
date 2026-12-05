@@ -4,7 +4,7 @@ One layout for both roles, drawn from the same pieces: the cardholder's Risk
 Prediction page, and the Risk assessment mode of an officer's customer page
 (ui/customer_mode.py). An officer sees the probability; a cardholder is never sent
 it (`worklist.cardholder_view`), so their score card shows the band alone. The six-month history chart stays on the
-overview rather than repeating here. Styles are in ui/prediction.css.
+overview rather than repeating here. Styles are in styles/prediction.css.
 """
 from collections.abc import Callable
 from html import escape
@@ -16,7 +16,9 @@ import api
 import theme
 from theme import BAND_ICONS
 from ui import customer_mode, insights, loana, nav
-from ui.components import flatten, reason_line, show, stylesheet
+from theme import stylesheet
+from ui.components import flatten, show
+from ui.formatting import html_safe
 
 # No model is certain, so the extremes are shown as bounds.
 CERTAINTY_CAP = 0.99
@@ -200,11 +202,16 @@ def _why(reasons: list[dict]) -> None:
     rows = "".join(
         '<li class="prediction-reason">'
         f'<span class="prediction-rank">{rank}</span>'
-        f'<span class="prediction-reason-text">{reason_line(reason["description"], _raises(reason))}</span></li>'
+        f'<span class="prediction-reason-text">{_reason_line(reason["description"], _raises(reason))}</span></li>'
         for rank, reason in enumerate(reasons, start=1)
     )
     show(f'<ol class="prediction-reasons">{rows}</ol>')
     st.caption("▲ raises the risk, ▼ lowers it, strongest first.")
+
+
+def _reason_line(description: str, raises_risk: bool) -> str:
+    arrow, side = ("▲", "up") if raises_risk else ("▼", "down")
+    return f'<span class="officer-arrow--{side}">{arrow}</span> {html_safe(escape(description))}'
 
 
 # --- chart --------------------------------------------------------------------

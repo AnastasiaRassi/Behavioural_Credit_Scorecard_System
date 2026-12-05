@@ -10,9 +10,11 @@ import plotly.graph_objects as go
 import streamlit as st
 
 import theme
-from money import CURRENCY, to_usd
+from config import CURRENCY
 from ui import loana
-from ui.components import flatten, show, stylesheet
+from theme import stylesheet
+from ui.components import flatten, show
+from ui.formatting import to_usd
 
 TICK = "#475569"
 STATUS_LEVELS = {-2: "No balance", -1: "Paid in full", 0: "Minimum paid", 1: "1 month late",
@@ -94,22 +96,26 @@ def _plot(figure: go.Figure, key: str) -> None:
     st.plotly_chart(figure, width="stretch", theme=None, config=CONFIG, key=key)
 
 
+def _tone_name(status: int) -> str:
+    return "low" if status <= 0 else "medium" if status == 1 else "high"
+
+
 def _tone(status: int) -> str:
-    return theme.LOW if status <= 0 else theme.MEDIUM if status == 1 else theme.HIGH
+    return {"low": theme.LOW, "medium": theme.MEDIUM, "high": theme.HIGH}[_tone_name(status)]
 
 
 def _tiles(months: list[dict], status: list[int], used: list, repaid: list) -> None:
     late = sum(1 for value in status if value > 0)
     valid = [value for value in repaid if value is not None]
     tiles = [
-        ("Last month", months[-1]["payment_status_reading"].capitalize(), _tone(status[-1])),
-        ("Months late", f"{late} of {len(status)}", theme.LOW if late == 0 else theme.HIGH),
-        ("Credit used now", f"{used[-1]:.0f}%" if used[-1] is not None else "n/a", theme.ACCENT),
-        ("Avg share repaid", f"{sum(valid) / len(valid):.0f}%" if valid else "n/a", theme.ACCENT),
+        ("Last month", months[-1]["payment_status_reading"].capitalize(), _tone_name(status[-1])),
+        ("Months late", f"{late} of {len(status)}", "low" if late == 0 else "high"),
+        ("Credit used now", f"{used[-1]:.0f}%" if used[-1] is not None else "n/a", "accent"),
+        ("Avg share repaid", f"{sum(valid) / len(valid):.0f}%" if valid else "n/a", "accent"),
     ]
     for column, (label, value, tone) in zip(st.columns(4), tiles):
         column.markdown(
-            flatten(f'<div class="insight-tile" style="border-top-color:{tone}">'
+            flatten(f'<div class="insight-tile tone-{tone}">'
                     f'<div class="insight-tile-label">{label}</div>'
                     f'<div class="insight-tile-value">{value}</div></div>'),
             unsafe_allow_html=True,

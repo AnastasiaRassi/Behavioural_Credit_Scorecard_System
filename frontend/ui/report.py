@@ -2,6 +2,7 @@
 import streamlit as st
 
 import api
+from ui.errors import guard
 
 # Keep equal to ISSUE_KINDS in backend/app/db/models/issues.py, which validates it.
 ISSUE_KINDS = ("Something is broken", "Something looks wrong", "Feedback or idea")
@@ -15,7 +16,7 @@ def _send(token: str) -> None:
     try:
         api.report_issue(token, st.session_state[KIND_KEY], st.session_state[DETAILS_KEY])
     except api.ServiceUnavailable as exception:
-        api.guard(exception)
+        guard(exception)
     st.session_state[SENT_KEY] = True
     st.session_state[DETAILS_KEY] = ""
 

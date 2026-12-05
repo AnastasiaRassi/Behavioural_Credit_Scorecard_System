@@ -1,9 +1,7 @@
-"""Money as shown on screen. The source data is in New Taiwan Dollars (TWD), shown as USD."""
+"""How values are written on screen: money and timestamps. No Streamlit."""
+from datetime import datetime, timezone
 
-CURRENCY = "US$"
-
-# Same rate as the backend's core/money.py: Fed G.5 average, Apr-Sep 2005.
-TWD_PER_USD = 31.83
+from config import CURRENCY, TWD_PER_USD
 
 
 def to_usd(value: float) -> float:
@@ -30,3 +28,13 @@ def markdown_safe(text: str) -> str:
 def html_safe(text: str) -> str:
     """For already HTML-escaped text: an entity, since a backslash would show inside raw HTML."""
     return text.replace("$", "&#36;")
+
+
+def parse_time(value: str) -> datetime:
+    """An ISO timestamp as an aware UTC datetime; a naive one is taken as UTC."""
+    moment = datetime.fromisoformat(value)
+    return moment if moment.tzinfo else moment.replace(tzinfo=timezone.utc)
+
+
+def format_time(value: str) -> str:
+    return parse_time(value).strftime("%d %b %Y, %H:%M")

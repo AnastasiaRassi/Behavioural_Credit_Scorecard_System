@@ -1,7 +1,7 @@
 """The sign-in screen: one frosted-glass card centred on the dashboard's gradient.
 
 The card holds the logo, the form and nothing else. Its styling lives in
-`ui/auth.css`, injected by `ui/auth_style.py`, and every rule in it is held behind
+`styles/auth.css`, and every rule in it is held behind
 `body:has(.st-key-signin_card)`, so none of it reaches the dashboard once a
 session exists.
 
@@ -16,7 +16,7 @@ from collections.abc import Callable
 
 import streamlit as st
 
-from ui import auth_style
+from theme import stylesheet
 
 PRODUCT_NAME = "CrediTrait"
 
@@ -50,7 +50,7 @@ def render(attempt: Callable[[str, str], tuple[str, str] | None]) -> None:
     `attempt` owns the credentials and returns None on success, or the field at
     fault and the one line to show. Nothing here sees a token.
     """
-    auth_style.inject()
+    stylesheet("auth.css")
 
     # Set on the run before this one, by a submit. Popped here
     # so a reload cannot replay it.
@@ -154,7 +154,7 @@ _FEATURES = (
 
 
 def _showcase() -> str:
-    """Four glass cards over the photograph; styled in ui/auth.css."""
+    """Four glass cards over the photograph; styled in styles/auth.css."""
     cards = "".join(
         f'<div class="feature-card">{_icon(icon)}<h3>{title}</h3><p>{line}</p></div>'
         for icon, title, line in _FEATURES

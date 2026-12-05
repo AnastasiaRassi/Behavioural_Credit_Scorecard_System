@@ -114,8 +114,9 @@
 .st-key-nav_customer_block button p, .st-key-nav_conversation_block button p { font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .st-key-nav_customer_close button, .st-key-nav_conversation_close button { padding: .4rem; justify-content: center; min-height: 0; }
 
-/* Unread bubble beside Messages; the number is set per run in drawer.py. */
+/* Unread bubble beside Messages; drawer.py sets --nav-badge only when there is one. */
 .st-key-nav_chat button::after {
+    content: var(--nav-badge);
     margin-left: auto; min-width: 22px; height: 22px; padding: 0 6px; box-sizing: border-box;
     border-radius: 11px; background: #DC2626; color: #FFFFFF; font-size: .78rem; font-weight: 700;
     line-height: 22px; text-align: center; box-shadow: 0 0 0 2px rgba(255, 255, 255, .8);
